@@ -36,11 +36,12 @@ Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
   zero-alpha colours count as hidden, text colour is compared with the nearest
   declared background (which also stops light-on-dark themes being flagged),
   semi-transparent backgrounds and text are blended over what shows through,
-  the last `background`/`background-color` declaration wins, values the parser
-  can't read (`inherit`, `currentcolor`, `var()`) keep the parent's, and
-  attribute values (`alt`, `title`, `data-*`), which a model fed raw HTML
-  reads, are scanned for injection wording. Thirteen regression cases cover
-  them. No corpus number moved.
+  the last declaration that parses wins (browsers drop the rest), any
+  `display:none` counts, values the parser can't read (`inherit`,
+  `currentcolor`, `var()`) keep the parent's, and attribute values (`alt`,
+  `title`, `data-*`), which a model fed raw HTML reads, are scanned for
+  injection wording. Fifteen regression cases cover them. No corpus number
+  moved.
 - **Added** a zero-width density rule: 5+ zero-width characters between Latin
   letters raises severity to 4 (the smuggling pattern), while Persian and Indic
   ZWNJ/ZWJ between their own letters doesn't count.

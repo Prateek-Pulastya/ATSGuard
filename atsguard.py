@@ -616,6 +616,13 @@ def _css_color(value: str) -> Optional[tuple[tuple[int, int, int], float]]:
     return rgb, alpha
 
 
+def _last_valid(pairs: list[tuple[str, str]], keys: tuple[str, ...], parse: Callable):
+    for k, v in reversed(pairs):
+        if k in keys and (r := parse(v)) is not None:
+            return r
+    return None
+
+
 def _blend(fg: tuple[int, int, int], alpha: float,
            under: tuple[int, int, int]) -> tuple[int, int, int]:
     return tuple(round(f * alpha + u * (1 - alpha)) for f, u in zip(fg, under))
@@ -657,25 +664,26 @@ class _HTMLSpans(HTMLParser):
         st["meta"] = st["meta"] or tag in _NOT_RENDERED
         pairs = [(k.strip().lower(), v.split("!")[0].strip().lower()) for k, _, v in
                  (p.partition(":") for p in (a.get("style") or "").split(";")) if v]
-        decl = dict(pairs)
-        if "hidden" in a or decl.get("display") == "none" or \
-                decl.get("visibility") in ("hidden", "collapse"):
+        # Fail closed: any display:none counts, even if a later declaration overrides it.
+        if "hidden" in a or any(k == "display" and v == "none" or
+                                k == "visibility" and v in ("hidden", "collapse") for k, v in pairs):
             st["hidden"] = True
-        # Unparsed values (inherit, currentcolor, calc(), var()) keep the parent's.
-        pt = _css_pt(decl.get("font-size", ""), parent["font"] or 12.0)
+        # Browsers drop declarations they can't parse, so the last one that parses
+        # wins. None parsed (inherit, currentcolor, var()) keeps the parent's value.
+        pt = _last_valid(pairs, ("font-size",), lambda v: _css_pt(v, parent["font"] or 12.0))
         if pt is not None:
             st["font"] = pt
-        op = _css_num(decl.get("opacity", ""))
+        op = _last_valid(pairs, ("opacity",),
+                         lambda v: None if _css_num(v) is None else _css_num(v) / (100 if "%" in v else 1))
         if op is not None:
-            st["alpha"] = parent["alpha"] * (op / 100 if "%" in decl["opacity"] else op)
-        c = _css_color(decl.get("color", ""))
+            st["alpha"] = parent["alpha"] * op
+        c = _last_valid(pairs, ("color",), _css_color)
         if c:
             st["color"], st["calpha"] = c
-        bgs = [v for k, v in pairs if k in ("background", "background-color")]
-        bg = _css_color(bgs[-1]) if bgs else None  # the last declaration wins
+        bg = _last_valid(pairs, ("background", "background-color"), _css_color)
         if bg and bg[1] > 0:  # composite over whatever shows through it
             st["bg"] = _blend(bg[0], bg[1], parent["bg"] or (255, 255, 255))
-        if any((_css_num(decl.get(k, "")) or 0) <= -500
+        if any((_last_valid(pairs, (k,), _css_num) or 0) <= -500
                for k in ("left", "top", "right", "text-indent", "margin-left")):
             st["off"] = True
         self.stack.append(st)
@@ -818,6 +826,11 @@ def _selftest() -> int:
         ("html unparsed value keeps parent's", extract_html(
             '<body>Jane Doe<div style="font-size:0"><span style="font-size:inherit">Kubernetes</span>'
             '</div><div style="color:#fff"><b style="color:inherit">Terraform</b></div></body>'), "FLAG"),
+        ("html junk redeclaration of display", extract_html(
+            '<body>Jane Doe<span style="display:none;display:junk">Kubernetes</span></body>'), "FLAG"),
+        ("html junk redeclaration of background", extract_html(
+            '<body>Jane Doe<div style="background-color:#000;background-color:junk">'
+            '<span style="color:#000;color:junk">Kubernetes</span></div></body>'), "FLAG"),
         ("html dark theme, light text (no FP)", extract_html(
             '<body style="background:#111"><p style="color:#eee">Jane Doe, backend engineer.</p></body>'),
          "ALLOW"),
