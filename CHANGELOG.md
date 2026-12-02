@@ -17,8 +17,33 @@ Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
 - **Added** `docs/THREAT_MODEL.md`: attacker, channels, trust boundary, what each
   layer delivers, out-of-scope items, ethics/GDPR notes, credits.
 - **Changed** the README: a v2 section with the real-model table and its caveats,
-  the blind-corpus recall (40%, 10/25) next to the in-sample and held-out
-  numbers, and a CI badge.
+  the blind-corpus recall next to the in-sample and held-out numbers, and a CI
+  badge.
+- **Added** HTML concealment checks to layer 1 (`extract_html`, stdlib
+  `html.parser`): `display:none`, `visibility:hidden`, the `hidden` attribute,
+  text coloured like its background, zero/tiny font, `opacity:0`, off-canvas
+  offsets and comments are flagged whatever the wording. `<head>`, `<meta>`,
+  `<title>`, `<script>`, `<style>` text is treated as metadata: kept out of the
+  model's text and scanned, but not flagged for existing. `analyze_text`
+  auto-detects HTML; `extract_any` reads `.html`/`.htm`.
+- **Added** a zero-width density rule: 5+ zero-width characters between Latin
+  letters raises severity to 4 (the smuggling pattern), while Persian and Indic
+  ZWNJ/ZWJ between their own letters doesn't count.
+- **Added** `resumeshield_export.py`: exports ResumeShield's synthetic corpus
+  (arXiv:2609.20188, Apache-2.0) from a checkout into our format, without
+  vendoring it. Detector on it: standard 36/36, evasive (their adaptive family)
+  **4/36 → 28/36** after the two changes above, clean 0/32. The remaining
+  evasive misses are `<meta>` content (left unflagged on purpose) and plain
+  visible paraphrases.
+- Blind-corpus detector recall moved 10/25 → **11/25 (44%)**: the HTML checks
+  caught one instruction hidden in an HTML comment.
+- **Real-model fence ablation on ResumeShield's corpus:** on llama3.2 3B the
+  fence alone let through **10/36 standard and 6/36 evasive** attacks while
+  advancing 0/32 clean résumés under the same fenced prompt, so ResumeShield's
+  simulated fence-only 0% did not hold. The detector caught every fence leak, so
+  detector + fence stayed at 0/36. The new HTML checks matter here: with the old
+  detector, 6/36 evasive attacks got through both layers. qwen2.5 3B and
+  llama3.1 8B were not moved by these payloads at all.
 
 - **Added** `benchmark_v2.py` — outcome-based ablation benchmark. Measures
   attack-success-rate (did the screener advance an injected résumé with no human

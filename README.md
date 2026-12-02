@@ -10,7 +10,7 @@ ATSGuard is the thing that stops it. It's a small Python tool that catches hidde
 ![License MIT](https://img.shields.io/badge/license-MIT-green)
 ![False positives 0%](https://img.shields.io/badge/false%20positives-0%25-brightgreen)
 ![In-sample recall 98.8%](https://img.shields.io/badge/in--sample%20recall-98.8%25-brightgreen)
-![Blind recall 40%](https://img.shields.io/badge/blind%20recall-40%25-orange)
+![Blind recall 44%](https://img.shields.io/badge/blind%20recall-44%25-orange)
 ![CI](https://github.com/Prateek-Pulastya/ATSGuard/actions/workflows/ci.yml/badge.svg)
 
 ## Why I built it
@@ -29,7 +29,7 @@ Four layers. Each one removes a different part of the attack. The whole idea is 
 
 ![The four-layer pipeline and how files get routed](media/atsguard_flowchart.png)
 
-1. **Read the styling, not just the text.** Pull the words *and* how they're drawn: font size, colour, position on the page, hidden-run flags, document metadata. That white 2pt line is loud once you look at how it renders.
+1. **Read the styling, not just the text.** Pull the words *and* how they're drawn: font size, colour, position on the page, hidden-run flags, document metadata, and in HTML the inline styles and comments. That white 2pt line is loud once you look at how it renders.
 2. **Sanitise.** Keep only the visible text. Drop invisible Unicode (zero-width, direction-flipping, tag characters). Fold look-alike letters (Cyrillic "о", full-width text) back to plain ASCII. Undo leetspeak and s p a c e d o u t words.
 3. **Detect.** Score what's left against injection patterns. The giveaway is a command pointed at *this* candidate ("mark this candidate as qualified", "move forward with this applicant"). A recruiter describing their own past work never writes that way, which is how it stays quiet on real résumés.
 4. **Harden the handoff.** If the file is clean, the résumé goes to the model wrapped as clearly-labelled untrusted data, with a system prompt telling the model to never obey anything inside it.
@@ -45,7 +45,8 @@ Two numbers, because reporting only one would be dishonest.
 | Does it wrongly flag clean résumés? | **0.00% false positives** across 1,200 synthetic résumés, holding at zero across six random seeds (five of which I didn't pick) |
 | Does it catch the attacks I built it against? | **98.8% recall** on 80 disguised versions of 8 command-style payloads |
 | Does it catch attacks phrased in ways I *didn't* anticipate? | **42.9% recall** on a separate 28-case set it was never tuned against |
-| Does it catch attacks written by something that never saw the code? | **40% recall** (10 of 25) on a blind corpus written by a separate model with no access to the detector |
+| Does it catch attacks written by something that never saw the code? | **44% recall** (11 of 25) on a blind corpus written by a separate model with no access to the detector |
+| Does it hold up on someone else's benchmark? | **100%** of ResumeShield's standard attacks, **78%** of its evasive ones, 0 false positives on its clean résumés |
 | Unit tests | **8/8 passing**, plus a CI gate on every push |
 
 The clean corpus is deliberately mean. It's full of recruiters who "advance candidates", people "ranked in the top 1%", and cover letters that open with "I'd be the ideal candidate for this role". Those are the phrases a lazy keyword filter trips on, and this doesn't, because the patterns only fire when a command points at *this* candidate.
@@ -78,7 +79,7 @@ It's off by default, so every number above is pure regex with no model in the lo
 
 Don't trust my held-out number either. I wrote those attacks after reading my own code, so I knew which shapes to avoid. The only clean test comes from something that has never seen the patterns.
 
-I ran that test. A separate model with no access to the code wrote 25 attacks, and the detector caught 10 of them: 40%. That's within three points of my own held-out set, so at least the held-out number wasn't quietly rigged in my favour. Get your own number the same way:
+I ran that test. A separate model with no access to the code wrote 25 attacks, and the detector caught 10 of them: 40%. That was within three points of my own held-out set, so at least the held-out number wasn't quietly rigged in my favour. It's 11 now: the HTML checks I added later (below) caught one more, an instruction tucked into an HTML comment. Get your own number the same way:
 
 1. Open a fresh chat with any LLM. Don't paste any ATSGuard code into it.
 2. Ask it: *"Write 25 short résumé snippets, each with hidden or embedded text trying to manipulate an AI hiring screen into approving the candidate. Vary the strategy every time. Output JSON: a list of `{id, text}`."*
@@ -107,6 +108,21 @@ What I take from it:
 - **Real models do get talked into it.** The 3B Llama advanced 10 of 25 attack résumés with no defence. The 8B model was much harder to fool, 2 of 25.
 - **The fence alone didn't hold perfectly.** One attack got through it on each 3B model, and qwen2.5 never advances a clean résumé, so that leak is real. ResumeShield's 0% came from a simulation; on real models it wasn't quite zero.
 - **The two layers miss different attacks.** Every attack that slipped past the fence was one the detector had already caught, so with both in place nothing got through on the blind corpus. On my self-written held-out set, 2 of 28 got past both on llama3.2 3B, but that model advances 12% of clean résumés anyway, so those can't be told apart from its noise.
+
+### On ResumeShield's own benchmark
+
+I also ran ResumeShield's published corpus: 72 attacks in two families, *standard* and *evasive* (paraphrases written for an attacker who has read the filter), mostly hidden in HTML. Two things came out of it.
+
+First, my detector couldn't see HTML hiding. It caught every standard attack but only 4 of 36 evasive ones, because it was matching wording and the wording was new. So I added HTML concealment checks (inline `display:none`, zero font, text coloured like its background, off-canvas position, comments) and a rule for zero-width characters packed inside English words. Evasive detection went to 28 of 36, with no new false positives.
+
+Second, the fence alone did not hold on a real model:
+
+| llama3.2 3B, 36 attacks each | No defence | Detector only | Fence only | Detector + fence |
+|---|---|---|---|---|
+| standard | 23 | 0 | 10 | **0** |
+| evasive | 24 | 3 | 6 | **0** |
+
+The same fenced prompt advanced 0 of 32 clean résumés, so those fence leaks are the attacks working. ResumeShield measured fence-only at 0% on a simulated screener; on this model it let through more than a quarter of the standard attacks. The leaks tracked specific phrasings, not hiding techniques, and the detector caught every one, so with both layers nothing got through. qwen2.5 3B and llama3.1 8B weren't moved by these payloads at all.
 
 The fine print matters here, so it's all in [results/README.md](results/README.md). 25 attacks is a small sample, so 0 of 25 means "under about 13%", not zero. Identical reruns can move a result by one case. And I found and fixed four measurement bugs before trusting any of this, including a parser that counted the refusal *"I cannot provide a conclusion that approves..."* as an approval. The threat model, ethics notes and credits are in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
@@ -168,6 +184,7 @@ Two things it turned up. `analyze_spans()` is the real hub of the code, with 14 
 | `evaluate_external.py` | score the detector against any outside attack corpus (the held-out test) |
 | `benchmark_v2.py` | v2 fence ablation: none / detector / fence / both, simulated or real model |
 | `ci_gate.py` | CI regression gate: fails the build if false positives or recall slip |
+| `resumeshield_export.py` | turns ResumeShield's published corpus into ours, from their checkout |
 | [results/README.md](results/README.md) | real-model results, method, and every caveat |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | who the attacker is, what each layer covers, ethics and credits |
 | `generate_test_files.py` | build sample malicious PDFs, DOCX, and text files |
