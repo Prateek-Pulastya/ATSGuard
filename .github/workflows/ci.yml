@@ -29,3 +29,9 @@ jobs:
         run: python ci_gate.py
       - name: ablation smoke run (simulated screener)
         run: python benchmark_v2.py --min-reduction 0.4 --out /tmp/ablation.json
+      # CI-only tool; the project itself still needs no installs.
+      - name: security lint (Bandit, medium+ severity)
+        if: matrix.python == '3.12'
+        run: |
+          pip install bandit==1.9.4
+          bandit -q -ll -r $(git ls-files '*.py')

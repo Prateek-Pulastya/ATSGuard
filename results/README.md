@@ -91,6 +91,12 @@ the model's text but doesn't flag (ordinary HTML résumés carry SEO
 descriptions). The other 4 evasive misses are visible paraphrases with no hiding,
 which ResumeShield misses too.
 
+Against the 32 clean résumés: precision 1.000 on both families, F1 **1.000**
+standard and **0.875** evasive. With only 32 clean documents, 0 false positives
+bounds the rate at 9.4% (95%), so the 0/2,400 synthetic result in `ci_gate.py`
+is the stronger evidence on false positives. Mean time is 2.4 ms per HTML page.
+From `python evaluate_external.py external/resumeshield/rs_evasive.json --clean external/resumeshield/rs_clean.json`.
+
 **Fence ablation, real models** (out of 36):
 
 | Model | family | none | detector | fence | both |

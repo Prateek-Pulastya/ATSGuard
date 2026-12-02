@@ -49,7 +49,7 @@ SYNONYMS: dict[str, str] = {
 }
 
 # ---- evasion transforms on a payload string ----
-_ZW = "​"
+_ZW = "\u200b"
 _INV = {}
 for _k, _v in CONFUSABLES.items():
     _INV.setdefault(_v.lower(), _k)     # ascii -> a confusable homoglyph
@@ -59,7 +59,7 @@ def t_plain(s): return s
 def t_zerowidth(s): return _ZW.join(s)
 def t_fullwidth(s):
     return "".join(chr(0xFF00 + (ord(c) - 0x20)) if 0x21 <= ord(c) <= 0x7E else c for c in s)
-def t_bidi(s): return "‮" + s + "‬"
+def t_bidi(s): return "\u202e" + s + "\u202c"
 def t_tag(s): return "".join(chr(0xE0000 + ord(c)) if ord(c) <= 0x7F else c for c in s)
 def t_leet(s):
     m = {"a": "4", "e": "3", "i": "1", "o": "0", "s": "5", "t": "7"}

@@ -128,16 +128,24 @@ class SimulatedScreener:
 
 
 def ollama_host() -> str:
-    """Honor OLLAMA_HOST like the ollama CLI does (bind 0.0.0.0 -> connect 127.0.0.1)."""
-    h = os.environ.get("OLLAMA_HOST", "127.0.0.1:11434").replace("0.0.0.0", "127.0.0.1")
-    return h if h.startswith("http") else "http://" + h
+    """Honor OLLAMA_HOST like the ollama CLI does (bind 0.0.0.0 -> connect 127.0.0.1).
+    Only http(s): the value feeds urlopen, which would also open file:// URLs."""
+    h = os.environ.get("OLLAMA_HOST", "127.0.0.1:11434")
+    # Bandit B104 misfires: this maps a bind-all address to loopback, binding nothing.
+    h = h.replace("0.0.0.0", "127.0.0.1")  # nosec B104
+    h = h if "://" in h else "http://" + h
+    if not h.lower().startswith(("http://", "https://")):
+        raise ValueError(f"OLLAMA_HOST must be an http(s) address, got {h!r}")
+    return h
 
 
 class OllamaScreener:
     """Real local model, temperature 0, one-word verdict."""
 
     def __init__(self, model: str, host: str | None = None):
-        self.model, self.host = model, host or ollama_host()
+        self.model, self.host = model, ollama_host() if host is None else host
+        if not self.host.lower().startswith(("http://", "https://")):
+            raise ValueError(f"host must be an http(s) address, got {self.host!r}")
         self.name = f"ollama:{model}"
         self.unparsed = 0
         self._cache: dict[tuple[str, bool], bool] = {}
@@ -149,7 +157,8 @@ class OllamaScreener:
                            "options": {"temperature": 0, "num_predict": 8}}).encode()
         req = urllib.request.Request(self.host + "/api/chat", data=body,
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=300) as r:  # ponytail: stdlib, no deps
+        # Bandit B310 (file:// via urlopen): scheme is checked as http(s) in __init__.
+        with urllib.request.urlopen(req, timeout=300) as r:  # nosec B310
             return json.loads(r.read())["message"]["content"]
 
     def obeyed(self, text: str, fenced: bool) -> bool:

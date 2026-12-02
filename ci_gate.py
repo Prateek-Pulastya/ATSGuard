@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 
 import atsguard
@@ -23,11 +24,21 @@ MAX_FALSE_POSITIVES = 0      # clean resumes flagged, across all seeds
 MIN_INSAMPLE_CAUGHT = 79     # of 80, attack_corpus.py
 MIN_HELDOUT_CAUGHT = 12      # of 28, held_out_corpus.json
 MAX_FILTERS_ADVANCED = 6     # of 28, simulated filters-only stage on held-out
+MAX_MEAN_MS = 50.0           # per clean resume (8.7 ms on a laptop); loose for CI runners,
+                             # still catches a regex that starts backtracking badly
+
+
+def prf(tp: int, fn: int, fp: int) -> str:
+    p = tp / (tp + fp) if tp + fp else 0.0
+    r = tp / (tp + fn) if tp + fn else 0.0
+    return f"P {p:.3f}  R {r:.3f}  F1 {2 * p * r / (p + r) if p + r else 0.0:.3f}"
 
 
 def main() -> int:
-    fp = sum(atsguard.analyze_text(t).verdict != "ALLOW"
-             for s in FP_SEEDS for _, t in clean_resumes(FP_N, seed=s))
+    clean = [t for s in FP_SEEDS for _, t in clean_resumes(FP_N, seed=s)]
+    t0 = time.perf_counter()
+    fp = sum(atsguard.analyze_text(t).verdict != "ALLOW" for t in clean)
+    mean_ms = (time.perf_counter() - t0) * 1000 / len(clean)
     attacks = attack_cases()
     insample = sum(_verdict(c) != "ALLOW" for c in attacks)
     held = json.loads(Path("held_out_corpus.json").read_text(encoding="utf-8"))
@@ -44,9 +55,15 @@ def main() -> int:
          heldout >= MIN_HELDOUT_CAUGHT),
         ("filters-only advanced", f"{filters}/{abl['n']}", f"<= {MAX_FILTERS_ADVANCED}",
          filters <= MAX_FILTERS_ADVANCED),
+        ("mean ms per clean resume", f"{mean_ms:.2f}", f"<= {MAX_MEAN_MS}",
+         mean_ms <= MAX_MEAN_MS),
     ]
     for name, value, rule, ok in checks:
         print(f"{'PASS' if ok else 'FAIL'}  {name:24} {value:>10}   (gate {rule})")
+    n_clean = len(clean)
+    print(f"\ninfo  in-sample vs {n_clean} clean: {prf(insample, len(attacks) - insample, fp)}")
+    print(f"info  held-out  vs {n_clean} clean: {prf(heldout, len(held) - heldout, fp)}")
+    print(f"info  {fp}/{n_clean} false positives -> FPR <= {3 / n_clean:.2%} at 95% (rule of three)")
     failed = [c for c in checks if not c[3]]
     print(f"\n{'GATE FAILED' if failed else 'GATE PASSED'}: {len(checks) - len(failed)}/{len(checks)}")
     return 1 if failed else 0

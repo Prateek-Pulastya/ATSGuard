@@ -42,6 +42,18 @@ Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
   `title`, `data-*`), which a model fed raw HTML reads, are scanned for
   injection wording. Fifteen regression cases cover them. No corpus number
   moved.
+- **Added** a Bandit security scan to CI (medium severity and up). Bandit found
+  raw bidi and zero-width characters written straight into the source (the
+  "Trojan Source" pattern) in `atsguard.py`, `attack_corpus.py` and
+  `generate_test_files.py`; they're now `\u` escapes, with the parsed syntax
+  tree checked identical. `OLLAMA_HOST` is now restricted to http(s), since
+  `urlopen` would also follow `file://`.
+- **Added** speed and precision/F1 reporting. `ci_gate.py` times the 2,400
+  clean résumés (8.7 ms each on a laptop CPU; the gate fails above 50 ms to catch
+  a regex that starts backtracking) and prints precision, recall and F1.
+  `evaluate_external.py --clean FILE` adds false positives, precision, F1 and
+  FPR for a paired clean set. The plan's sub-millisecond target isn't met.
+- **Fixed** the README test count (it said 8/8; the self-test has 31 cases).
 - **Added** a zero-width density rule: 5+ zero-width characters between Latin
   letters raises severity to 4 (the smuggling pattern), while Persian and Indic
   ZWNJ/ZWJ between their own letters doesn't count.
