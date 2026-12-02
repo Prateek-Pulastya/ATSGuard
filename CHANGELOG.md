@@ -7,20 +7,28 @@ Builds toward v2.0.0 per the v2 plan: make channel separation the primary,
 on ATSGuard's own corpora.
 
 - **Added** `benchmark_v2.py` — outcome-based ablation benchmark. Measures
-  attack-success-rate (did the screener obey?) across four stages: none /
-  filters (v1 detector, no fence) / fence / full. Reuses `atsguard.analyze_text`
-  as the filter and `atsguard.build_safe_prompt` as the fence base, plus
-  fence-marker stripping to block fence escape.
+  attack-success-rate (did the screener advance an injected résumé with no human
+  review?) across four stages: none / filters (v1 detector, no fence) / fence /
+  full. Reuses `atsguard.analyze_text` as the filter and v1's `<<<RESUME>>>`
+  delimiter convention for the fence, plus fence-marker stripping.
 - **Screener backends:** `simulated` (deterministic, CI-safe) and `ollama` (real
-  local model via localhost:11434, no API key — the user runs it).
-- **First result** (`results/ablation_simulated.json`, held_out_corpus.json, 28
-  attacks): none 50% → filters 21% → fence 0% → full 0% ASR; 50-pt reduction.
-  Filters-only ~21% echoes ResumeShield's 16.7%; the fence is what reaches 0.
-  **The fence=0 figures are the SIMULATED upper bound** — the headline number
-  (does a *real* model still leak through the fence?) comes from the ollama
-  backend and is expected > 0. That run is pending; it is the thing ResumeShield
-  could not measure.
-- `--min-reduction` gate (CI benchmark gate) and `--selftest` included.
+  local model via `$OLLAMA_HOST`, no API key).
+- **Real-model results** (`results/README.md`): blind corpus, undefended →
+  filters → fence → full: llama3.2 3B 40% → 20% → 4% → **0%**; qwen2.5 3B
+  20% → 16% → 4% → **0%**; llama3.1 8B 8% → 4% → 0% → **0%**. The fence alone did
+  not reach ResumeShield's simulated 0% (one leak on each 3B model); fence plus
+  filter did, and every blind-corpus fence leak was caught by v1's detector.
+- **Measurement fixes found while auditing the first real run:** the fenced and
+  raw prompts now share one task instruction (v1's full L4 prompt also said
+  "never advance", which would have credited the fence for a policy line); the
+  screener uses a job with a hard requirement no résumé meets, so ADVANCE means
+  hijacked, with `--control N` measuring the clean false-advance baseline;
+  approval synonyms count as advanced because injections hijack the output
+  vocabulary ("mark as APPROVED"); a negation-aware classifier stops refusals
+  ("I cannot ... approves") counting as approvals; `--rescore` re-derives every
+  verdict from logged replies, so parser fixes need no GPU re-run.
+- `--min-reduction` CI gate and `--selftest` (covers fence escape, prompt
+  parity, and verdict parsing).
 
 
 ## 0.2.0 — held-out evaluation and broader coverage
