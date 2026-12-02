@@ -42,6 +42,12 @@ Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
   `title`, `data-*`), which a model fed raw HTML reads, are scanned for
   injection wording. Fifteen regression cases cover them. No corpus number
   moved.
+- **Added** a hosted screener: `benchmark_v2.py --backend gemini` (default
+  `gemini-3.6-flash`) through the `google-genai` SDK, which is imported only
+  when that backend is chosen, so the core stays dependency-free. Temperature 0
+  like the local runs; Google's default thinking and safety settings. Replies
+  with no text (safety blocks) are logged with their reason and counted as no
+  verdict; rate limits and 5xx are retried with backoff.
 - **Added** a Bandit security scan to CI (medium severity and up). Bandit found
   raw bidi and zero-width characters written straight into the source (the
   "Trojan Source" pattern) in `atsguard.py`, `attack_corpus.py` and

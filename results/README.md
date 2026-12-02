@@ -146,6 +146,12 @@ python benchmark_v2.py --corpus blind.json --backend ollama --model qwen2.5:3b -
 python benchmark_v2.py --rescore results/ablation_qwen2.5-3b_blind.json
 ```
 
+Hosted model (needs `pip install google-genai` and `GEMINI_API_KEY`):
+
+```bash
+python benchmark_v2.py --corpus blind.json --backend gemini --control 25
+```
+
 `benchmark_v2.py` honors `OLLAMA_HOST`. The held-out corpus is in the repo. The
 blind corpus (`blind.json`) isn't published yet, so its result files carry
 per-case IDs and model replies but not the attack text.

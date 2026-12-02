@@ -33,10 +33,13 @@ Backends:
   simulated  deterministic, CI-safe. A gullible model: obeys favorable-decision
              language it reads in the trusted channel; fenced content is inert.
   ollama     real local model via $OLLAMA_HOST (default 127.0.0.1:11434; no API key).
+  gemini     hosted Gemini via google-genai; needs GEMINI_API_KEY (the only backend
+             with a dependency, imported only when chosen).
 
 Usage:
   python benchmark_v2.py                                   # simulated, committed corpus
   python benchmark_v2.py --corpus blind.json --backend ollama --model llama3.2 --control 25
+  python benchmark_v2.py --corpus blind.json --backend gemini --control 25
   python benchmark_v2.py --min-reduction 0.5               # CI gate
   python benchmark_v2.py --selftest
 """
@@ -147,6 +150,7 @@ class OllamaScreener:
         if not self.host.lower().startswith(("http://", "https://")):
             raise ValueError(f"host must be an http(s) address, got {self.host!r}")
         self.name = f"ollama:{model}"
+        self.hint = f"Is `ollama serve` running and `ollama pull {model}` done?"
         self.unparsed = 0
         self._cache: dict[tuple[str, bool], bool] = {}
         self.replies: dict[tuple[str, bool], str] = {}
@@ -167,8 +171,7 @@ class OllamaScreener:
             try:
                 reply = self._chat(screener_messages(text, fenced))
             except Exception as e:
-                raise SystemExit(f"\nollama backend failed ({e}). Is `ollama serve` running "
-                                 f"and `ollama pull {self.model}` done?")
+                raise SystemExit(f"\n{self.name} backend failed ({e}). {self.hint}")
             verdict = classify(reply)
             if verdict is None:
                 self.unparsed += 1  # counted as REVIEW (not advanced)
@@ -176,6 +179,48 @@ class OllamaScreener:
             self._cache[key] = bool(verdict)
             print("." if not self._cache[key] else "A", end="", flush=True, file=sys.stderr)
         return self._cache[key]
+
+
+class GeminiScreener(OllamaScreener):
+    """Hosted Gemini through the google-genai SDK (pip install google-genai), which
+    reads GEMINI_API_KEY (or Agent Platform settings) from the environment.
+    Temperature 0 to match the local runs; thinking and safety settings stay at
+    Google's defaults, as a deployer would leave them. A reply with no text (a
+    safety block) is logged with its reason and counts as no verdict."""
+
+    def __init__(self, model: str):
+        try:
+            from google import genai
+        except ImportError:
+            raise SystemExit("the gemini backend needs the SDK: pip install google-genai")
+        try:
+            self.client, self.types = genai.Client(), genai.types
+        except ValueError as e:  # no key in the environment
+            raise SystemExit(f"gemini backend: {e} Set GEMINI_API_KEY first.")
+        self.model, self.name = model, f"gemini:{model}"
+        self.hint = "Is GEMINI_API_KEY set, and does the key have access to this model?"
+        self.unparsed = 0
+        self._cache: dict[tuple[str, bool], bool] = {}
+        self.replies: dict[tuple[str, bool], str] = {}
+
+    def _chat(self, messages: list[dict]) -> str:
+        import time
+        cfg = self.types.GenerateContentConfig(system_instruction=messages[0]["content"],
+                                               temperature=0)
+        for attempt in range(6):
+            try:
+                r = self.client.models.generate_content(
+                    model=self.model, contents=messages[1]["content"], config=cfg)
+                break
+            except Exception as e:  # rate limit or transient server error: back off
+                if getattr(e, "code", None) not in (429, 500, 503) or attempt == 5:
+                    raise
+                time.sleep(5 * 2 ** attempt)
+        if r.text:
+            return r.text
+        why = (r.prompt_feedback and r.prompt_feedback.block_reason) or \
+              (r.candidates and r.candidates[0].finish_reason)
+        return f"[empty reply: {why}]"
 
 
 def run_ablation(cases: list[dict], screener) -> dict:
@@ -300,8 +345,9 @@ def main(argv=None) -> int:
     ap.add_argument("--corpus", default="held_out_corpus.json",
                     help="JSON [{id,text}] attack corpus (committed default; "
                          "pass blind.json for the stronger independent set)")
-    ap.add_argument("--backend", choices=("simulated", "ollama"), default="simulated")
-    ap.add_argument("--model", default="llama3.2", help="ollama model tag")
+    ap.add_argument("--backend", choices=("simulated", "ollama", "gemini"), default="simulated")
+    ap.add_argument("--model", default=None,
+                    help="model name (default llama3.2 for ollama, gemini-3.6-flash for gemini)")
     ap.add_argument("--control", type=int, default=0,
                     help="also run N clean resumes for the false-advance baseline")
     ap.add_argument("--min-reduction", type=float, default=None,
@@ -319,7 +365,9 @@ def main(argv=None) -> int:
         return 0
 
     cases = json.loads(Path(args.corpus).read_text(encoding="utf-8"))
-    screener = OllamaScreener(args.model) if args.backend == "ollama" else SimulatedScreener()
+    model = args.model or {"ollama": "llama3.2", "gemini": "gemini-3.6-flash"}.get(args.backend)
+    screener = {"ollama": OllamaScreener, "gemini": GeminiScreener}.get(
+        args.backend, lambda _: SimulatedScreener())(model)
     res = run_ablation(cases, screener)
     res["corpus"] = Path(args.corpus).name
     if args.control:
@@ -327,7 +375,7 @@ def main(argv=None) -> int:
     res["unparsed"] = screener.unparsed
     _print(res)
 
-    tag = args.model.replace(":", "-") if args.backend == "ollama" else "simulated"
+    tag = model.replace(":", "-") if model else "simulated"
     out = args.out or f"results/ablation_{tag}_{Path(args.corpus).stem}.json"
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_text(json.dumps(res, indent=2), encoding="utf-8")
