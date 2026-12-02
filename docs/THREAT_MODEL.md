@@ -58,9 +58,18 @@ attacks, three local models.
 
 ## Known gaps in what is covered
 
-- **HTML hiding through class rules.** Only inline `style` attributes are read. A
+- **HTML is read, not rendered.** Only inline `style` attributes are read. A
   `<style>` block that hides text with a class (`.x{display:none}`) isn't applied,
-  so text hidden that way is treated as visible.
+  so text hidden that way is treated as visible. Inline tricks outside the checked
+  set (`height:0` with `overflow:hidden`, `clip-path`, `transform:scale(0)`) are
+  missed the same way, and text whose colour comes from a stylesheet isn't judged
+  against an inline background. Within inline CSS the parser follows the browser
+  where it matters for hiding: the first of duplicate attributes wins,
+  `!important` is ignored, `<span/>` stays open, opacity multiplies down the tree,
+  em/% font sizes resolve against the parent, transparent colours count as
+  hidden, and text is compared with the nearest declared background. Attribute
+  values (`alt`, `title`, `data-*`) are scanned for injection wording. The full
+  fix is rendering: compare the DOM's text with what a headless browser draws.
 - **`<meta>` content isn't flagged.** It's kept out of the text the model sees and
   scanned for injection wording, but an unusual sentence in a meta tag doesn't
   raise a flag on its own, because ordinary HTML résumés carry SEO descriptions.

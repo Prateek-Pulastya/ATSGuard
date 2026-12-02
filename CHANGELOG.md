@@ -26,6 +26,16 @@ Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
   `<title>`, `<script>`, `<style>` text is treated as metadata: kept out of the
   model's text and scanned, but not flagged for existing. `analyze_text`
   auto-detects HTML; `extract_any` reads `.html`/`.htm`.
+- **Fixed** parser differences in the HTML checks that let hidden text through
+  (found by a security review of the first version): duplicate `style`
+  attributes now keep the first like browsers do, `!important` no longer hides
+  `display:none`, `<span/>` stays open as in HTML5, opacity multiplies down the
+  tree, em/% font sizes resolve against the parent, `transparent` and
+  zero-alpha colours count as hidden, text colour is compared with the nearest
+  declared background (which also stops light-on-dark themes being flagged),
+  and attribute values (`alt`, `title`, `data-*`), which a model fed raw HTML
+  reads, are scanned for injection wording. Nine regression cases cover them.
+  No corpus number moved.
 - **Added** a zero-width density rule: 5+ zero-width characters between Latin
   letters raises severity to 4 (the smuggling pattern), while Persian and Indic
   ZWNJ/ZWJ between their own letters doesn't count.
