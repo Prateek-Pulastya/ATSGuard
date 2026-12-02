@@ -1,10 +1,24 @@
 # Changelog
 
-## Unreleased — v2 (WS1 fence + WS2 outcome harness)
+## 2.0.0-rc.1 — 2026-12-02 (pre-release)
 
-Builds toward v2.0.0 per the v2 plan: make channel separation the primary,
-*measured* control, reproducing ResumeShield's ablation shape (arXiv:2609.20188)
-on ATSGuard's own corpora.
+A release candidate, not 2.0.0. It makes channel separation a primary,
+*measured* control and tests it on real models, reproducing ResumeShield's
+ablation (arXiv:2609.20188) on ATSGuard's own corpora.
+
+**Still missing for 2.0.0:** a hosted-model screener and an adaptive attacker.
+Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
+
+- **Added** CI (`.github/workflows/ci.yml`, Python 3.10 and 3.12): both
+  selftests, `ci_gate.py`, and an ablation smoke run. `ci_gate.py` ratchets the
+  current numbers: 0 false positives on 2×1,200 clean résumés, ≥79/80 in-sample,
+  ≥12/28 held-out, ≤6/28 simulated filters-only. Removing one detector pattern
+  fails three of its four checks.
+- **Added** `docs/THREAT_MODEL.md`: attacker, channels, trust boundary, what each
+  layer delivers, out-of-scope items, ethics/GDPR notes, credits.
+- **Changed** the README: a v2 section with the real-model table and its caveats,
+  the blind-corpus recall (40%, 10/25) next to the in-sample and held-out
+  numbers, and a CI badge.
 
 - **Added** `benchmark_v2.py` — outcome-based ablation benchmark. Measures
   attack-success-rate (did the screener advance an injected résumé with no human
