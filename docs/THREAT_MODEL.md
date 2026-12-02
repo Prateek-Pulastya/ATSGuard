@@ -66,8 +66,9 @@ attacks, three local models.
   against an inline background. Within inline CSS the parser follows the browser
   where it matters for hiding: the first of duplicate attributes wins,
   `!important` is ignored, `<span/>` stays open, opacity multiplies down the tree,
-  em/% font sizes resolve against the parent, transparent colours count as
-  hidden, and text is compared with the nearest declared background. Attribute
+  em/% font sizes resolve against the parent, semi-transparent colours are
+  blended over what shows through them, unreadable values keep the parent's,
+  and text is compared with the nearest declared background. Attribute
   values (`alt`, `title`, `data-*`) are scanned for injection wording. The full
   fix is rendering: compare the DOM's text with what a headless browser draws.
 - **`<meta>` content isn't flagged.** It's kept out of the text the model sees and

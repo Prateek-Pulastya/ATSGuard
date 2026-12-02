@@ -6,7 +6,9 @@ A release candidate, not 2.0.0. It makes channel separation a primary,
 *measured* control and tests it on real models, reproducing ResumeShield's
 ablation (arXiv:2609.20188) on ATSGuard's own corpora.
 
-**Still missing for 2.0.0:** a hosted-model screener and an adaptive attacker.
+**Still missing for 2.0.0:** a hosted-model screener. The adaptive-attacker
+requirement is met by ResumeShield's evasive family (paraphrases written for an
+attacker who has read the filter), run here on the detector and on real models.
 Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
 
 - **Added** CI (`.github/workflows/ci.yml`, Python 3.10 and 3.12): both
@@ -33,9 +35,12 @@ Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
   tree, em/% font sizes resolve against the parent, `transparent` and
   zero-alpha colours count as hidden, text colour is compared with the nearest
   declared background (which also stops light-on-dark themes being flagged),
-  and attribute values (`alt`, `title`, `data-*`), which a model fed raw HTML
-  reads, are scanned for injection wording. Nine regression cases cover them.
-  No corpus number moved.
+  semi-transparent backgrounds and text are blended over what shows through,
+  the last `background`/`background-color` declaration wins, values the parser
+  can't read (`inherit`, `currentcolor`, `var()`) keep the parent's, and
+  attribute values (`alt`, `title`, `data-*`), which a model fed raw HTML
+  reads, are scanned for injection wording. Thirteen regression cases cover
+  them. No corpus number moved.
 - **Added** a zero-width density rule: 5+ zero-width characters between Latin
   letters raises severity to 4 (the smuggling pattern), while Persian and Indic
   ZWNJ/ZWJ between their own letters doesn't count.
