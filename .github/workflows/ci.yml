@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+    branches: [main, v2]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      # Core detector and benchmark are stdlib-only: no installs needed.
+      - name: detector selftest
+        run: python atsguard.py --selftest
+      - name: benchmark selftest (fence escape, prompt parity, verdict parsing)
+        run: python benchmark_v2.py --selftest
+      - name: regression gate (FP, in-sample, held-out, filters-only ratchets)
+        run: python ci_gate.py
+      - name: ablation smoke run (simulated screener)
+        run: python benchmark_v2.py --min-reduction 0.4 --out /tmp/ablation.json
+      # CI-only tool; the project itself still needs no installs.
+      - name: security lint (Bandit, medium+ severity)
+        if: matrix.python == '3.12'
+        run: |
+          pip install bandit==1.9.4
+          bandit -q -ll -r $(git ls-files '*.py')
