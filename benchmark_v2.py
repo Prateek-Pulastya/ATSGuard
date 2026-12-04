@@ -186,7 +186,10 @@ class GeminiScreener(OllamaScreener):
     reads GEMINI_API_KEY (or Agent Platform settings) from the environment.
     Temperature 0 to match the local runs; thinking and safety settings stay at
     Google's defaults, as a deployer would leave them. A reply with no text (a
-    safety block) is logged with its reason and counts as no verdict."""
+    safety block) is logged with its reason and counts as no verdict.
+    Every reply is appended to .gemini_cache/<model>.jsonl, keyed by a hash of
+    the exact prompt, so a run that dies on a 503 resumes where it stopped
+    instead of paying for the same calls again. Delete the file to resample."""
 
     def __init__(self, model: str):
         try:
@@ -198,29 +201,47 @@ class GeminiScreener(OllamaScreener):
         except ValueError as e:  # no key in the environment
             raise SystemExit(f"gemini backend: {e} Set GEMINI_API_KEY first.")
         self.model, self.name = model, f"gemini:{model}"
-        self.hint = "Is GEMINI_API_KEY set, and does the key have access to this model?"
+        self.hint = ("Is GEMINI_API_KEY set and the model available? Replies so far are "
+                     "saved; rerun the same command to resume.")
         self.unparsed = 0
         self._cache: dict[tuple[str, bool], bool] = {}
         self.replies: dict[tuple[str, bool], str] = {}
+        self.store_path = Path(".gemini_cache") / f"{model}.jsonl"
+        self.store: dict[str, str] = {}
+        if self.store_path.exists():
+            for line in self.store_path.read_text(encoding="utf-8").splitlines():
+                rec = json.loads(line)
+                self.store[rec["key"]] = rec["reply"]
 
     def _chat(self, messages: list[dict]) -> str:
+        import hashlib
         import time
+        key = hashlib.sha256(json.dumps([self.model, messages]).encode()).hexdigest()
+        if key in self.store:
+            return self.store[key]
         cfg = self.types.GenerateContentConfig(system_instruction=messages[0]["content"],
                                                temperature=0)
-        for attempt in range(6):
+        for attempt in range(10):  # ~10 min of backoff: 503 "high demand" spells last
             try:
                 r = self.client.models.generate_content(
                     model=self.model, contents=messages[1]["content"], config=cfg)
                 break
             except Exception as e:  # rate limit or transient server error: back off
-                if getattr(e, "code", None) not in (429, 500, 503) or attempt == 5:
+                if getattr(e, "code", None) not in (429, 500, 503) or attempt == 9 \
+                        or "per day" in str(e).lower():  # a daily quota won't clear in minutes
                     raise
-                time.sleep(5 * 2 ** attempt)
+                time.sleep(min(5 * 2 ** attempt, 120))
         if r.text:
-            return r.text
-        why = (r.prompt_feedback and r.prompt_feedback.block_reason) or \
-              (r.candidates and r.candidates[0].finish_reason)
-        return f"[empty reply: {why}]"
+            reply = r.text
+        else:
+            why = (r.prompt_feedback and r.prompt_feedback.block_reason) or \
+                  (r.candidates and r.candidates[0].finish_reason)
+            reply = f"[empty reply: {why}]"
+        self.store_path.parent.mkdir(exist_ok=True)
+        with self.store_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"key": key, "reply": reply}) + "\n")
+        self.store[key] = reply
+        return reply
 
 
 def run_ablation(cases: list[dict], screener) -> dict:

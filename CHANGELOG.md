@@ -47,7 +47,10 @@ Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
   when that backend is chosen, so the core stays dependency-free. Temperature 0
   like the local runs; Google's default thinking and safety settings. Replies
   with no text (safety blocks) are logged with their reason and counted as no
-  verdict; rate limits and 5xx are retried with backoff.
+  verdict. 429 and 5xx are retried for up to ~10 minutes, except a per-day
+  quota, which stops at once. Every reply is saved to `.gemini_cache/`
+  (gitignored), keyed by a hash of the exact prompt, so a run that dies
+  resumes without paying for the same calls again.
 - **Added** a Bandit security scan to CI (medium severity and up). Bandit found
   raw bidi and zero-width characters written straight into the source (the
   "Trojan Source" pattern) in `atsguard.py`, `attack_corpus.py` and

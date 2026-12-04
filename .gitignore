@@ -28,3 +28,4 @@ files.zip
 
 # exported third-party corpora (regenerate with resumeshield_export.py)
 external/
+.gemini_cache/
