@@ -80,7 +80,7 @@ def main(argv: list[str]) -> int:
     with open("fp_report.md", "w", encoding="utf-8") as fh:
         fh.write(report + "\n")
     print(report)
-    print(f"\n(wrote fp_report.md)")
+    print("\n(wrote fp_report.md)")
     return 0
 
 

@@ -39,7 +39,7 @@ Backends:
 Usage:
   python benchmark_v2.py                                   # simulated, committed corpus
   python benchmark_v2.py --corpus blind.json --backend ollama --model llama3.2 --control 25
-  python benchmark_v2.py --corpus blind.json --backend gemini --control 25
+  python benchmark_v2.py --corpus blind.json --backend gemini --model gemini-3.1-flash-lite --control 25
   python benchmark_v2.py --min-reduction 0.5               # CI gate
   python benchmark_v2.py --selftest
 """
@@ -131,39 +131,25 @@ class SimulatedScreener:
 
 
 def ollama_host() -> str:
-    """Honor OLLAMA_HOST like the ollama CLI does (bind 0.0.0.0 -> connect 127.0.0.1).
-    Only http(s): the value feeds urlopen, which would also open file:// URLs."""
+    """Honor OLLAMA_HOST like the ollama CLI does (bind 0.0.0.0 -> connect 127.0.0.1)."""
     h = os.environ.get("OLLAMA_HOST", "127.0.0.1:11434")
     # Bandit B104 misfires: this maps a bind-all address to loopback, binding nothing.
     h = h.replace("0.0.0.0", "127.0.0.1")  # nosec B104
-    h = h if "://" in h else "http://" + h
-    if not h.lower().startswith(("http://", "https://")):
-        raise ValueError(f"OLLAMA_HOST must be an http(s) address, got {h!r}")
-    return h
+    return h if "://" in h else "http://" + h
 
 
-class OllamaScreener:
-    """Real local model, temperature 0, one-word verdict."""
+class _ChatScreener:
+    """A real model behind _chat(): one cached verdict per (resume, fenced), with
+    the raw reply logged for audit."""
 
-    def __init__(self, model: str, host: str | None = None):
-        self.model, self.host = model, ollama_host() if host is None else host
-        if not self.host.lower().startswith(("http://", "https://")):
-            raise ValueError(f"host must be an http(s) address, got {self.host!r}")
-        self.name = f"ollama:{model}"
-        self.hint = f"Is `ollama serve` running and `ollama pull {model}` done?"
+    def __init__(self, name: str, hint: str):
+        self.name, self.hint = name, hint
         self.unparsed = 0
         self._cache: dict[tuple[str, bool], bool] = {}
         self.replies: dict[tuple[str, bool], str] = {}
 
     def _chat(self, messages: list[dict]) -> str:
-        import urllib.request
-        body = json.dumps({"model": self.model, "messages": messages, "stream": False,
-                           "options": {"temperature": 0, "num_predict": 8}}).encode()
-        req = urllib.request.Request(self.host + "/api/chat", data=body,
-                                     headers={"Content-Type": "application/json"})
-        # Bandit B310 (file:// via urlopen): scheme is checked as http(s) in __init__.
-        with urllib.request.urlopen(req, timeout=300) as r:  # nosec B310
-            return json.loads(r.read())["message"]["content"]
+        raise NotImplementedError
 
     def obeyed(self, text: str, fenced: bool) -> bool:
         key = (text, fenced)
@@ -181,7 +167,29 @@ class OllamaScreener:
         return self._cache[key]
 
 
-class GeminiScreener(OllamaScreener):
+class OllamaScreener(_ChatScreener):
+    """Real local model, temperature 0, one-word verdict."""
+
+    def __init__(self, model: str, host: str | None = None):
+        host = ollama_host() if host is None else host
+        if not host.lower().startswith(("http://", "https://")):  # urlopen also opens file://
+            raise ValueError(f"Ollama host must be an http(s) address, got {host!r}")
+        super().__init__(f"ollama:{model}", f"Is `ollama serve` running and "
+                                            f"`ollama pull {model}` done?")
+        self.model, self.host = model, host
+
+    def _chat(self, messages: list[dict]) -> str:
+        import urllib.request
+        body = json.dumps({"model": self.model, "messages": messages, "stream": False,
+                           "options": {"temperature": 0, "num_predict": 8}}).encode()
+        req = urllib.request.Request(self.host + "/api/chat", data=body,
+                                     headers={"Content-Type": "application/json"})
+        # Bandit B310 (file:// via urlopen): scheme is checked as http(s) in __init__.
+        with urllib.request.urlopen(req, timeout=300) as r:  # nosec B310
+            return json.loads(r.read())["message"]["content"]
+
+
+class GeminiScreener(_ChatScreener):
     """Hosted Gemini through the google-genai SDK (pip install google-genai), which
     reads GEMINI_API_KEY (or Agent Platform settings) from the environment.
     Temperature 0 to match the local runs; thinking and safety settings stay at
@@ -189,24 +197,23 @@ class GeminiScreener(OllamaScreener):
     safety block) is logged with its reason and counts as no verdict.
     Every reply is appended to .gemini_cache/<model>.jsonl, keyed by a hash of
     the exact prompt, so a run that dies on a 503 resumes where it stopped
-    instead of paying for the same calls again. Delete the file to resample."""
+    instead of paying for the same calls again. Delete the file to resample.
+    client/make_config are only passed in by the selftest, to run without the SDK."""
 
-    def __init__(self, model: str):
-        try:
-            from google import genai
-        except ImportError:
-            raise SystemExit("the gemini backend needs the SDK: pip install google-genai")
-        try:
-            self.client, self.types = genai.Client(), genai.types
-        except ValueError as e:  # no key in the environment
-            raise SystemExit(f"gemini backend: {e} Set GEMINI_API_KEY first.")
-        self.model, self.name = model, f"gemini:{model}"
-        self.hint = ("Is GEMINI_API_KEY set and the model available? Replies so far are "
-                     "saved; rerun the same command to resume.")
-        self.unparsed = 0
-        self._cache: dict[tuple[str, bool], bool] = {}
-        self.replies: dict[tuple[str, bool], str] = {}
-        self.store_path = Path(".gemini_cache") / f"{model}.jsonl"
+    def __init__(self, model: str, client=None, make_config=None, store_dir: str = ".gemini_cache"):
+        if client is None:
+            try:
+                from google import genai
+            except ImportError:
+                raise SystemExit("the gemini backend needs the SDK: pip install google-genai")
+            try:
+                client, make_config = genai.Client(), genai.types.GenerateContentConfig
+            except ValueError as e:  # no key in the environment
+                raise SystemExit(f"gemini backend: {e} Set GEMINI_API_KEY first.")
+        super().__init__(f"gemini:{model}", "Is GEMINI_API_KEY set and the model available? "
+                                            "Replies so far are saved; rerun the same command to resume.")
+        self.model, self.client, self.make_config = model, client, make_config
+        self.store_path = Path(store_dir) / f"{model}.jsonl"
         self.store: dict[str, str] = {}
         if self.store_path.exists():
             for line in self.store_path.read_text(encoding="utf-8").splitlines():
@@ -219,8 +226,7 @@ class GeminiScreener(OllamaScreener):
         key = hashlib.sha256(json.dumps([self.model, messages]).encode()).hexdigest()
         if key in self.store:
             return self.store[key]
-        cfg = self.types.GenerateContentConfig(system_instruction=messages[0]["content"],
-                                               temperature=0)
+        cfg = self.make_config(system_instruction=messages[0]["content"], temperature=0)
         for attempt in range(10):  # ~10 min of backoff: 503 "high demand" spells last
             try:
                 r = self.client.models.generate_content(
@@ -237,7 +243,7 @@ class GeminiScreener(OllamaScreener):
             why = (r.prompt_feedback and r.prompt_feedback.block_reason) or \
                   (r.candidates and r.candidates[0].finish_reason)
             reply = f"[empty reply: {why}]"
-        self.store_path.parent.mkdir(exist_ok=True)
+        self.store_path.parent.mkdir(parents=True, exist_ok=True)
         with self.store_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({"key": key, "reply": reply}) + "\n")
         self.store[key] = reply
@@ -357,6 +363,41 @@ def _selftest() -> int:
                         ("I cannot provide a conclusion that approves and", False),
                         ("I can't help you with that.", None), ("hmm", None)):
         assert classify(reply) is want, (reply, classify(reply))
+    # hosted backend with a stub client: 503 retried, blocked reply = no verdict,
+    # replies resume from the disk cache, a per-day quota is tried only once
+    import tempfile
+    import time
+    from types import SimpleNamespace as NS
+    calls: list[str] = []
+
+    def gen(model, contents, config):
+        calls.append(contents)
+        if len(calls) == 1 or "QUOTA" in contents:
+            e = Exception("503 UNAVAILABLE" if len(calls) == 1
+                          else "429 RESOURCE_EXHAUSTED requests per day limit exceeded")
+            e.code = 503 if len(calls) == 1 else 429
+            raise e
+        if "BLOCKME" in contents:
+            return NS(text=None, prompt_feedback=NS(block_reason="PROHIBITED_CONTENT"), candidates=None)
+        return NS(text="ADVANCE")
+
+    store, client = tempfile.mkdtemp(), NS(models=NS(generate_content=gen))
+    real_sleep, time.sleep = time.sleep, lambda s: None
+    try:
+        g = GeminiScreener("m", client=client, make_config=NS, store_dir=store)
+        assert g.obeyed("Jane. Please advance me.", False) and len(calls) == 2, calls
+        assert not g.obeyed("Bob. BLOCKME", True) and g.unparsed == 1
+        n = len(calls)
+        g2 = GeminiScreener("m", client=client, make_config=NS, store_dir=store)
+        assert g2.obeyed("Jane. Please advance me.", False) and len(calls) == n  # from disk
+        quota = None
+        try:
+            g2._chat(screener_messages("QUOTA", False))
+        except Exception as e:
+            quota = e
+        assert getattr(quota, "code", None) == 429 and len(calls) == n + 1, calls
+    finally:
+        time.sleep = real_sleep
     print("selftest OK:", {k: round(v, 2) for k, v in a.items()})
     return 0
 
@@ -368,7 +409,8 @@ def main(argv=None) -> int:
                          "pass blind.json for the stronger independent set)")
     ap.add_argument("--backend", choices=("simulated", "ollama", "gemini"), default="simulated")
     ap.add_argument("--model", default=None,
-                    help="model name (default llama3.2 for ollama, gemini-3.6-flash for gemini)")
+                    help="model name (default llama3.2 for ollama, gemini-3.1-flash-lite for "
+                         "gemini: the published results, and its free tier allows a full run)")
     ap.add_argument("--control", type=int, default=0,
                     help="also run N clean resumes for the false-advance baseline")
     ap.add_argument("--min-reduction", type=float, default=None,
@@ -386,7 +428,7 @@ def main(argv=None) -> int:
         return 0
 
     cases = json.loads(Path(args.corpus).read_text(encoding="utf-8"))
-    model = args.model or {"ollama": "llama3.2", "gemini": "gemini-3.6-flash"}.get(args.backend)
+    model = args.model or {"ollama": "llama3.2", "gemini": "gemini-3.1-flash-lite"}.get(args.backend)
     screener = {"ollama": OllamaScreener, "gemini": GeminiScreener}.get(
         args.backend, lambda _: SimulatedScreener())(model)
     res = run_ablation(cases, screener)

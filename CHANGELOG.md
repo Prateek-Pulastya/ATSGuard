@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+From a code review against simplicity and verifiability:
+
+- **Fixed** the Gemini reproduce command: it ran the default `gemini-3.6-flash`,
+  but the published results are `gemini-3.1-flash-lite` (whose free tier also
+  allows a full run). That is now the default, and the commands name it.
+- **Added** tests for logic CI never exercised: the hosted backend (503 retried,
+  a blocked reply counted as no verdict, replies resumed from the disk cache, a
+  per-day quota tried once) with a stub client, so no SDK is needed; and the
+  optional semantic judge (confident → BLOCK, unsure → FLAG, a crashing judge
+  ignored). Detector selftest 31 → 34 cases. Each check was confirmed to fail
+  when the logic it covers is removed.
+- **Changed** the real-model screeners to share one base class
+  (`_ChatScreener`), so Gemini no longer subclasses Ollama while skipping its
+  constructor, and the `OLLAMA_HOST` scheme is checked in one place.
+- **Fixed** stale docs: the selftest count in `RUN.md`, `docs/TECHNICAL.md` and
+  the README; `requirements.txt` now lists the optional v2 packages
+  (commented out, so the default install stays light).
+- **Removed** dead code: an unused import and a duplicate look-alike entry in
+  `atsguard.py`, unused variables in `make_media.py` and
+  `generate_test_files.py`, a placeholder-less f-string in `evaluate_fp.py`.
+
 ## 2.0.0 — 2026-12-05
 
 Makes channel separation a primary, *measured* control and tests it on real

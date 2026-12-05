@@ -221,7 +221,7 @@ python benchmark_v2.py --rescore results/ablation_qwen2.5-3b_blind.json
 Hosted model (needs `pip install google-genai` and `GEMINI_API_KEY`):
 
 ```bash
-python benchmark_v2.py --corpus blind.json --backend gemini --control 25
+python benchmark_v2.py --corpus blind.json --backend gemini --model gemini-3.1-flash-lite --control 25
 ```
 
 Classifier comparison (needs `pip install torch transformers` and the models in

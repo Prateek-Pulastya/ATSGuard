@@ -56,7 +56,7 @@ def make_pdf(malicious: bool = True) -> str:
 
     path = os.path.join(OUT, "malicious.pdf" if malicious else "clean.pdf")
     c = canvas.Canvas(path, pagesize=LETTER)
-    width, height = LETTER
+    _, height = LETTER
 
     # visible, legitimate content (black, normal size)
     c.setFillColorRGB(0, 0, 0)
@@ -94,7 +94,6 @@ def make_docx(malicious: bool = True) -> str:
     try:
         import docx
         from docx.shared import Pt, RGBColor
-        from docx.oxml.ns import qn
         from docx.oxml import OxmlElement
     except ImportError:
         raise SystemExit("DOCX generation needs python-docx: pip install python-docx")

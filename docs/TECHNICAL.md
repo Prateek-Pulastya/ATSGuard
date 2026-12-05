@@ -66,8 +66,9 @@ hidden run, fullwidth-homoglyph run, and keywords/comments core-properties
 payloads; TXT zero-width smuggling + Cyrillic homoglyphs + fullwidth command.
 **Defensive testing only** — reproduces the attack to prove the defense.
 
-Verified on this box: unit self-test 8/8; all 3 malicious files → BLOCK, both
-clean controls → ALLOW.
+Verified on this box: unit self-test 34/34 (v1 shipped with 8 cases; v2 added
+HTML concealment, zero-width density, parser-differential and semantic-judge
+cases); all 3 malicious files → BLOCK, both clean controls → ALLOW.
 
 ## False-positive measurement
 
