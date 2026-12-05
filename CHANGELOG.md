@@ -1,16 +1,15 @@
 # Changelog
 
-## 2.0.0-rc.1 — 2026-12-02 (pre-release)
+## 2.0.0 — 2026-12-05
 
-A release candidate, not 2.0.0. It makes channel separation a primary,
-*measured* control and tests it on real models, reproducing ResumeShield's
-ablation (arXiv:2609.20188) on ATSGuard's own corpora.
-
-The 2.0.0 checklist's model items are now met: a hosted screener (Gemini 3.1
-Flash-Lite, free tier) next to three local ones, and ResumeShield's evasive
-family (paraphrases written for an attacker who has read the filter) as the
-adaptive case. What remains is the release itself.
-Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
+Makes channel separation a primary, *measured* control and tests it on real
+models, reproducing ResumeShield's ablation (arXiv:2609.20188) on ATSGuard's
+own corpora: three local screeners and one hosted one (Gemini 3.1 Flash-Lite,
+free tier), with ResumeShield's evasive family (paraphrases written for an
+attacker who has read the filter) as the adaptive case. Same content as
+2.0.0-rc.1 (2026-12-05), which met the 2.0.0 checklist; this drops the
+pre-release label. Image résumés (WS3) and a semantic detection layer (WS4)
+are planned for 2.1.
 
 - **Added** CI (`.github/workflows/ci.yml`, Python 3.10 and 3.12): both
   selftests, `ci_gate.py`, and an ablation smoke run. `ci_gate.py` ratchets the
