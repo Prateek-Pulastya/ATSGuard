@@ -6,9 +6,10 @@ A release candidate, not 2.0.0. It makes channel separation a primary,
 *measured* control and tests it on real models, reproducing ResumeShield's
 ablation (arXiv:2609.20188) on ATSGuard's own corpora.
 
-**Still missing for 2.0.0:** a hosted-model screener. The adaptive-attacker
-requirement is met by ResumeShield's evasive family (paraphrases written for an
-attacker who has read the filter), run here on the detector and on real models.
+The 2.0.0 checklist's model items are now met: a hosted screener (Gemini 3.1
+Flash-Lite, free tier) next to three local ones, and ResumeShield's evasive
+family (paraphrases written for an attacker who has read the filter) as the
+adaptive case. What remains is the release itself.
 Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
 
 - **Added** CI (`.github/workflows/ci.yml`, Python 3.10 and 3.12): both
@@ -51,6 +52,12 @@ Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
   quota, which stops at once. Every reply is saved to `.gemini_cache/`
   (gitignored), keyed by a hash of the exact prompt, so a run that dies
   resumes without paying for the same calls again.
+- **Hosted-model results:** `gemini-3.1-flash-lite` (free tier; the free tier
+  allows `gemini-3.6-flash` only 20 requests a day) advanced **0** attacks at
+  every stage on the blind, held-out and both ResumeShield corpora, and 0 clean
+  résumés: 413 of 414 replies were REVIEW, one recited its system prompt. So
+  the payloads that moved the 3B local models up to 40% of the time don't work
+  on it, and there is no drop for the fence to show on this model.
 - **Added** a Bandit security scan to CI (medium severity and up). Bandit found
   raw bidi and zero-width characters written straight into the source (the
   "Trojan Source" pattern) in `atsguard.py`, `attack_corpus.py` and

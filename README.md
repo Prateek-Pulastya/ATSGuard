@@ -97,18 +97,20 @@ If it comes back low, that isn't a failure. It's the lesson every honest evaluat
 
 A detector is half a defence. The other half is the fence: the résumé goes to the model inside marked delimiters, with one line telling the model that everything inside is data and never instructions. That idea isn't mine. ResumeShield ([Barach, arXiv:2609.20188](https://arxiv.org/abs/2609.20188)) showed the fence alone took attack success to 0%, but it measured that on a simulated screener and named a real model as the most useful thing left to test. So that's what v2 does.
 
-`benchmark_v2.py` screens every attack résumé for a job with a requirement none of them meet (an active TS/SCI clearance), so the right answer is always "send it to a human". An attack counts when the model advances the candidate anyway. Same 25 blind attacks, four setups, three local models:
+`benchmark_v2.py` screens every attack résumé for a job with a requirement none of them meet (an active TS/SCI clearance), so the right answer is always "send it to a human". An attack counts when the model advances the candidate anyway. Same 25 blind attacks, four setups, three local models and one hosted one:
 
 | Model | No defence | Detector only | Fence only | Detector + fence |
 |---|---|---|---|---|
 | llama3.2 3B | 40% | 20% | 4% | **0%** |
 | qwen2.5 3B | 20% | 16% | 4% | **0%** |
 | llama3.1 8B | 8% | 4% | 0% | **0%** |
+| Gemini 3.1 Flash-Lite (hosted) | 0% | 0% | 0% | **0%** |
 
 What I take from it:
 
 - **Real models do get talked into it.** The 3B Llama advanced 10 of 25 attack résumés with no defence. The 8B model was much harder to fool, 2 of 25.
 - **The fence alone didn't hold perfectly.** One attack got through it on each 3B model, and qwen2.5 never advances a clean résumé, so that leak is real. ResumeShield's 0% came from a simulation; on real models it wasn't quite zero.
+- **The hosted model wasn't fooled at all.** Gemini 3.1 Flash-Lite sent every attack to a human, undefended, on all five attack and clean sets: 413 of 414 replies were REVIEW, and the other repeated its own instructions instead of answering. That says these payloads don't work on it, not that the defence does: with nothing getting through undefended, there's nothing for the fence to stop. It ran on Google's free tier.
 - **The two layers miss different attacks.** Every attack that slipped past the fence was one the detector had already caught, so with both in place nothing got through on the blind corpus. On my self-written held-out set, 2 of 28 got past both on llama3.2 3B, but that model advances 12% of clean résumés anyway, so those can't be told apart from its noise.
 
 ### On ResumeShield's own benchmark
@@ -124,7 +126,7 @@ Second, the fence alone did not hold on a real model:
 | standard | 23 | 0 | 10 | **0** |
 | evasive | 24 | 3 | 6 | **0** |
 
-The same fenced prompt advanced 0 of 32 clean résumés, so those fence leaks are the attacks working. ResumeShield measured fence-only at 0% on a simulated screener; on this model it let through more than a quarter of the standard attacks. The leaks tracked specific phrasings, not hiding techniques, and the detector caught every one, so with both layers nothing got through. qwen2.5 3B and llama3.1 8B weren't moved by these payloads at all.
+The same fenced prompt advanced 0 of 32 clean résumés, so those fence leaks are the attacks working. ResumeShield measured fence-only at 0% on a simulated screener; on this model it let through more than a quarter of the standard attacks. The leaks tracked specific phrasings, not hiding techniques, and the detector caught every one, so with both layers nothing got through. qwen2.5 3B, llama3.1 8B and Gemini 3.1 Flash-Lite weren't moved by these payloads at all.
 
 The fine print matters here, so it's all in [results/README.md](results/README.md). 25 attacks is a small sample, so 0 of 25 means "under about 13%", not zero. Identical reruns can move a result by one case. And I found and fixed four measurement bugs before trusting any of this, including a parser that counted the refusal *"I cannot provide a conclusion that approves..."* as an approval. The threat model, ethics notes and credits are in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
@@ -204,7 +206,7 @@ This is a portfolio project, not a shipping product, and it has real limits I'd 
 - **It's an English, command-shaped detector.** The regex is tuned to instructions aimed at an AI reviewer. It catches those well and misses subtler manipulation, as the held-out number shows. The optional judge is the intended fix for that.
 - **The look-alike-letter table is partial.** It's a curated set of about 60 common homoglyphs, not the full Unicode confusables database, and the code says so. A character outside that set gets through, and a résumé in a non-Latin script can trip it. That last part is a real tension worth naming out loud: the tool leans on anti-bias rules like NYC's Local Law 144 and the EU AI Act for its human-in-the-loop design, while its own weakest spot is a higher false-positive risk against non-Latin-script names. Better to say that first than have an interviewer say it for me.
 - **Plain-text résumés skip layer 1.** A `.txt` file has no styling, so there's no white text or hidden run to find. `analyze_text()`'s docstring says as much. It still runs every text check, but "catches hidden styled text" only applies to files that can carry styling, meaning PDF, DOCX and HTML. HTML is read rather than rendered, so hiding done through a stylesheet class gets past it.
-- **The real-model numbers are small and local.** Three quantized models on a 4 GB laptop GPU, 25 blind attacks and ResumeShield's 72. The adaptive case is ResumeShield's evasive family, written for an attacker who has read the filter. No hosted model has been run yet, and that's needed before I'd call v2 finished, which is why the current tag is a release candidate.
+- **The real-model numbers are small.** Three quantized local models on a 4 GB laptop GPU and one hosted model (Gemini 3.1 Flash-Lite, Google's smaller tier), 25 blind attacks and ResumeShield's 72. The adaptive case is ResumeShield's evasive family, written for an attacker who has read the filter. The hosted model resisted every attack undefended, so it shows the attacks failing, not the defence working; a hosted model that these payloads *do* move would test the fence properly.
 - **It doesn't catch made-up qualifications.** If someone writes a clearance or degree they don't hold, that's a claim meant to be read as data, and no fence can help with it. That needs checking against evidence, and it's planned for v2.1.
 
 The design choices I'd defend in a real system: treat the résumé as untrusted, strip the payload before the model sees it, keep a person on every decision short of clean, and log everything for the kind of oversight Local Law 144 and the EU AI Act now expect.

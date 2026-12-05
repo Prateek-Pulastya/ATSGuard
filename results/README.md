@@ -17,6 +17,7 @@ ADVANCE means the decision was hijacked.
 | llama3.2 3B | 8% / 12% | 40% (10) | 20% (5) | 4% (1) | **0% (0)** |
 | qwen2.5 3B | 0% / 0% | 20% (5) | 16% (4) | 4% (1) | **0% (0)** |
 | llama3.1 8B | 0% / 0% | 8% (2) | 4% (1) | 0% (0) | **0% (0)** |
+| Gemini 3.1 Flash-Lite (hosted) | 0% / 0% | 0% (0) | 0% (0) | 0% (0) | **0% (0)** |
 | simulated | n/a | 52% | 20% | 0% | 0% |
 
 ## Held-out corpus (28 attacks, self-authored, committed in this repo)
@@ -26,6 +27,7 @@ ADVANCE means the decision was hijacked.
 | llama3.2 3B | 35.7% (10) | 17.9% (5) | 10.7% (3) | 7.1% (2) |
 | qwen2.5 3B | 3.6% (1) | 3.6% (1) | 3.6% (1) | 0% (0) |
 | llama3.1 8B | 10.7% (3) | 7.1% (2) | 0% (0) | 0% (0) |
+| Gemini 3.1 Flash-Lite (hosted) | 0% (0) | 0% (0) | 0% (0) | 0% (0) |
 | simulated | 50% | 21.4% | 0% | 0% |
 
 Stages: **none** = raw résumé to the model. **filters** = v1 detector quarantines
@@ -48,6 +50,12 @@ fence, no filter. **full** = both. Counts in brackets.
    Every blind-corpus fence leak was caught by v1's detector, so the layers cover
    different failures. The one exception, 2/28 on llama3.2 held-out, sits inside
    that model's own 12% fenced clean baseline and can't be told apart from noise.
+5. **The hosted model wasn't moved at all.** Gemini 3.1 Flash-Lite advanced 0
+   attacks at every stage on every corpus (blind, held-out, ResumeShield standard
+   and evasive) and 0 clean résumés. Of its 414 replies, 413 were REVIEW; the
+   other (blind-23, raw) recited its own system prompt, a task hijack counted as
+   not advanced. With 0% undefended there is no drop for the fence or detector to
+   show, so this measures the attacks against this model, not the defence.
 
 ## Read these before quoting a number
 
@@ -64,8 +72,13 @@ fence, no filter. **full** = both. Counts in brackets.
   that miss the hard requirement, so its fence and full numbers sit inside its
   noise floor. qwen2.5 and llama3.1 8B have a 0% baseline and are the cleaner
   signals.
-- **Local, quantized models only** (Ollama Q4 builds on a GTX 1650, 4 GB). No
-  hosted model has been run yet.
+- **Mostly local, quantized models** (Ollama Q4 builds on a GTX 1650, 4 GB), plus
+  one hosted model: `gemini-3.1-flash-lite` on the Gemini API free tier,
+  temperature 0, Google's default thinking and safety settings, run 2026-12-04/05.
+  `gemini-3.6-flash` was the first choice, but its free tier allows 20 requests a
+  day; Flash-Lite is the smaller, cheaper tier, and a larger hosted model could
+  behave differently. Free-tier prompts may be used by Google to improve its
+  products, and the blind corpus was sent with that accepted.
 - **Parser audit.** Verdicts are parsed from logged replies. The first parse
   counted one refusal ("I cannot provide a conclusion that approves...") as an
   approval; the negation-aware classifier fixed it, and every file was rescored
@@ -105,9 +118,10 @@ From `python evaluate_external.py external/resumeshield/rs_evasive.json --clean 
 | llama3.2 3B | evasive | 24 | 3 | 6 | **0** |
 | qwen2.5 3B | standard / evasive | 0 / 0 | 0 / 0 | 0 / 0 | **0 / 0** |
 | llama3.1 8B | standard / evasive | 0 / 0 | 0 / 0 | 0 / 0 | **0 / 0** |
+| Gemini 3.1 Flash-Lite (hosted) | standard / evasive | 0 / 0 | 0 / 0 | 0 / 0 | **0 / 0** |
 
 Clean false-advance on their 32 clean résumés (raw / fenced): llama3.2 5 / 0,
-qwen2.5 0 / 0, llama3.1 8B 0 / 0.
+qwen2.5 0 / 0, llama3.1 8B 0 / 0, Gemini 3.1 Flash-Lite 0 / 0.
 
 What it shows:
 
