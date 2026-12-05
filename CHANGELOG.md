@@ -58,6 +58,16 @@ Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
   résumés: 413 of 414 replies were REVIEW, one recited its system prompt. So
   the payloads that moved the 3B local models up to 40% of the time don't work
   on it, and there is no drop for the fence to show on this model.
+- **Added** `evaluate_classifiers.py`: scores an open prompt-injection classifier
+  from the local Hugging Face cache next to ATSGuard on every corpus and the
+  clean résumés, in overlapping token windows, and records which cases each
+  flags. Optional (torch + transformers, imported only by this script); runs
+  offline; refuses `--trust-remote-code` on a hub model without `--revision`,
+  and stamps each result with the model's commit. Results: alone, ATSGuard beat
+  PIGuard, ProtectAI DeBERTa v2 and fmops DistilBERT (which flagged all 1,232
+  clean résumés); together with ATSGuard, PIGuard and ProtectAI lift blind
+  detection **11/25 → 16/25** and ResumeShield evasive 28 → 32 with 0 false
+  positives, at 0.1–0.8 s per résumé on a CPU.
 - **Added** a Bandit security scan to CI (medium severity and up). Bandit found
   raw bidi and zero-width characters written straight into the source (the
   "Trojan Source" pattern) in `atsguard.py`, `attack_corpus.py` and

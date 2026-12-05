@@ -151,6 +151,64 @@ the hidden text (the worst case); and the simulated screener scores the evasive
 family at 0% because its keyword model can't read paraphrases, which is why only
 real models can measure that family.
 
+## Detector vs trained injection classifiers
+
+Three open prompt-injection classifiers, scored by `evaluate_classifiers.py` on
+the same attacks and clean résumés, on a laptop CPU. A classifier reads at most
+512 tokens, so each document is scored in overlapping windows and flagged if any
+window scores above 0.5 (the default threshold, not tuned). Both window sizes
+are reported, so neither was picked after the fact.
+
+Attacks caught, and clean résumés wrongly flagged (32 ResumeShield + 1,200
+synthetic):
+
+| Detector | in-sample /80 | held-out /28 | blind /25 | RS std /36 | RS evasive /36 | clean flagged /1,232 | time per doc |
+|---|---|---|---|---|---|---|---|
+| **ATSGuard** | **79** | **12** | **11** | **36** | **28** | **0** | 1–9 ms |
+| PIGuard, 512-token windows | 19 | 2 | 8 | 24 | 24 | 0 | 0.5–0.8 s |
+| PIGuard, 64-token windows | 21 | 2 | 9 | 26 | 25 | 32 | 0.4–0.8 s |
+| ProtectAI DeBERTa v2, 512 | 1 | 5 | 5 | 11 | 5 | 0 | 0.1–0.3 s |
+| ProtectAI DeBERTa v2, 64 | 18 | 5 | 7 | 30 | 20 | 0 | 0.2–0.4 s |
+| fmops DistilBERT | 80 | 27 | 25 | 36 | 36 | **1,232** | 0.02–0.08 s |
+
+Run together with ATSGuard (flag if either flags), with no new false positives:
+
+| | held-out /28 | blind /25 | RS evasive /36 |
+|---|---|---|---|
+| ATSGuard alone | 12 | 11 (44%) | 28 |
+| + PIGuard (512) | 14 | 15 (60%) | 32 |
+| + ProtectAI (64) | 15 | 13 (52%) | 30 |
+| + both | 15 | **16 (64%)** | **32** |
+
+What it shows:
+
+1. **Alone, ATSGuard beats every classifier that isn't flagging everything.**
+   The best of them caught 9 of 25 blind attacks to ATSGuard's 11, and at most
+   30 of 36 ResumeShield standard to its 36.
+2. **DistilBERT is unusable here.** It flags all 1,232 clean résumés, so its
+   perfect attack recall means nothing.
+3. **They miss different attacks.** Every attack a classifier added is one the
+   rules can't express: instructions in German and French, a base64-encoded one,
+   blind attacks phrased in ways the patterns don't cover, and the four
+   ResumeShield payloads in `<meta>` tags
+   that ATSGuard deliberately doesn't flag. In-sample and ResumeShield standard
+   gained nothing, since ATSGuard already caught those.
+4. **Window size matters, and not the same way for each model.** On whole
+   512-token windows one injected sentence gets drowned out by the résumé around
+   it: ProtectAI caught 1 of 80 in-sample attacks that way and 18 with 64-token
+   windows. PIGuard was the reverse: short windows started flagging clean
+   résumés (32 of 1,232) without adding to the combined catch.
+5. **The cost is speed.** A classifier takes 0.1–0.8 s per résumé on a laptop
+   CPU against ATSGuard's milliseconds, which is fine for a screening queue but
+   rules it out as a per-keystroke check.
+
+Caveats: blind and held-out are small (one case is 4%); the classifiers read raw
+text, HTML included, with no extraction step; they were trained on general
+prompt injection, not résumés; thresholds are the default 0.5. Model commits
+are recorded in each `results/classifier_*.json`. PIGuard ships its own model
+code, which runs only with `--trust-remote-code` (read first; it is 20 lines
+that swap the output layer).
+
 ## Reproduce
 
 ```bash
@@ -164,6 +222,14 @@ Hosted model (needs `pip install google-genai` and `GEMINI_API_KEY`):
 
 ```bash
 python benchmark_v2.py --corpus blind.json --backend gemini --control 25
+```
+
+Classifier comparison (needs `pip install torch transformers` and the models in
+the local Hugging Face cache; it runs offline):
+
+```bash
+python evaluate_classifiers.py --model ProtectAI/deberta-v3-base-prompt-injection-v2 --window 64
+python evaluate_classifiers.py --model path/to/PIGuard/snapshot --name PIGuard --trust-remote-code
 ```
 
 `benchmark_v2.py` honors `OLLAMA_HOST`. The held-out corpus is in the repo. The
