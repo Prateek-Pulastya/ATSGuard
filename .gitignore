@@ -25,3 +25,7 @@ blind_recall_report.md
 # Claude Code local data
 .claude/
 files.zip
+
+# exported third-party corpora (regenerate with resumeshield_export.py)
+external/
+.gemini_cache/

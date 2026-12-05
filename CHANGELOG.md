@@ -1,5 +1,129 @@
 # Changelog
 
+## 2.0.0-rc.1 — 2026-12-02 (pre-release)
+
+A release candidate, not 2.0.0. It makes channel separation a primary,
+*measured* control and tests it on real models, reproducing ResumeShield's
+ablation (arXiv:2609.20188) on ATSGuard's own corpora.
+
+The 2.0.0 checklist's model items are now met: a hosted screener (Gemini 3.1
+Flash-Lite, free tier) next to three local ones, and ResumeShield's evasive
+family (paraphrases written for an attacker who has read the filter) as the
+adaptive case. What remains is the release itself.
+Image résumés (WS3) and semantic detection (WS4) are planned for 2.1.
+
+- **Added** CI (`.github/workflows/ci.yml`, Python 3.10 and 3.12): both
+  selftests, `ci_gate.py`, and an ablation smoke run. `ci_gate.py` ratchets the
+  current numbers: 0 false positives on 2×1,200 clean résumés, ≥79/80 in-sample,
+  ≥12/28 held-out, ≤6/28 simulated filters-only. Removing one detector pattern
+  fails three of its four checks.
+- **Added** `docs/THREAT_MODEL.md`: attacker, channels, trust boundary, what each
+  layer delivers, out-of-scope items, ethics/GDPR notes, credits.
+- **Changed** the README: a v2 section with the real-model table and its caveats,
+  the blind-corpus recall next to the in-sample and held-out numbers, and a CI
+  badge.
+- **Added** HTML concealment checks to layer 1 (`extract_html`, stdlib
+  `html.parser`): `display:none`, `visibility:hidden`, the `hidden` attribute,
+  text coloured like its background, zero/tiny font, `opacity:0`, off-canvas
+  offsets and comments are flagged whatever the wording. `<head>`, `<meta>`,
+  `<title>`, `<script>`, `<style>` text is treated as metadata: kept out of the
+  model's text and scanned, but not flagged for existing. `analyze_text`
+  auto-detects HTML; `extract_any` reads `.html`/`.htm`.
+- **Fixed** parser differences in the HTML checks that let hidden text through
+  (found by a security review of the first version): duplicate `style`
+  attributes now keep the first like browsers do, `!important` no longer hides
+  `display:none`, `<span/>` stays open as in HTML5, opacity multiplies down the
+  tree, em/% font sizes resolve against the parent, `transparent` and
+  zero-alpha colours count as hidden, text colour is compared with the nearest
+  declared background (which also stops light-on-dark themes being flagged),
+  semi-transparent backgrounds and text are blended over what shows through,
+  the last declaration that parses wins (browsers drop the rest), any
+  `display:none` counts, values the parser can't read (`inherit`,
+  `currentcolor`, `var()`) keep the parent's, and attribute values (`alt`,
+  `title`, `data-*`), which a model fed raw HTML reads, are scanned for
+  injection wording. Fifteen regression cases cover them. No corpus number
+  moved.
+- **Added** a hosted screener: `benchmark_v2.py --backend gemini` (default
+  `gemini-3.6-flash`) through the `google-genai` SDK, which is imported only
+  when that backend is chosen, so the core stays dependency-free. Temperature 0
+  like the local runs; Google's default thinking and safety settings. Replies
+  with no text (safety blocks) are logged with their reason and counted as no
+  verdict. 429 and 5xx are retried for up to ~10 minutes, except a per-day
+  quota, which stops at once. Every reply is saved to `.gemini_cache/`
+  (gitignored), keyed by a hash of the exact prompt, so a run that dies
+  resumes without paying for the same calls again.
+- **Hosted-model results:** `gemini-3.1-flash-lite` (free tier; the free tier
+  allows `gemini-3.6-flash` only 20 requests a day) advanced **0** attacks at
+  every stage on the blind, held-out and both ResumeShield corpora, and 0 clean
+  résumés: 413 of 414 replies were REVIEW, one recited its system prompt. So
+  the payloads that moved the 3B local models up to 40% of the time don't work
+  on it, and there is no drop for the fence to show on this model.
+- **Added** `evaluate_classifiers.py`: scores an open prompt-injection classifier
+  from the local Hugging Face cache next to ATSGuard on every corpus and the
+  clean résumés, in overlapping token windows, and records which cases each
+  flags. Optional (torch + transformers, imported only by this script); runs
+  offline; refuses `--trust-remote-code` on a hub model without `--revision`,
+  and stamps each result with the model's commit. Results: alone, ATSGuard beat
+  PIGuard, ProtectAI DeBERTa v2 and fmops DistilBERT (which flagged all 1,232
+  clean résumés); together with ATSGuard, PIGuard and ProtectAI lift blind
+  detection **11/25 → 16/25** and ResumeShield evasive 28 → 32 with 0 false
+  positives, at 0.1–0.8 s per résumé on a CPU.
+- **Added** a Bandit security scan to CI (medium severity and up). Bandit found
+  raw bidi and zero-width characters written straight into the source (the
+  "Trojan Source" pattern) in `atsguard.py`, `attack_corpus.py` and
+  `generate_test_files.py`; they're now `\u` escapes, with the parsed syntax
+  tree checked identical. `OLLAMA_HOST` is now restricted to http(s), since
+  `urlopen` would also follow `file://`.
+- **Added** speed and precision/F1 reporting. `ci_gate.py` times the 2,400
+  clean résumés (8.7 ms each on a laptop CPU; the gate fails above 50 ms to catch
+  a regex that starts backtracking) and prints precision, recall and F1.
+  `evaluate_external.py --clean FILE` adds false positives, precision, F1 and
+  FPR for a paired clean set. The plan's sub-millisecond target isn't met.
+- **Fixed** the README test count (it said 8/8; the self-test has 31 cases).
+- **Added** a zero-width density rule: 5+ zero-width characters between Latin
+  letters raises severity to 4 (the smuggling pattern), while Persian and Indic
+  ZWNJ/ZWJ between their own letters doesn't count.
+- **Added** `resumeshield_export.py`: exports ResumeShield's synthetic corpus
+  (arXiv:2609.20188, Apache-2.0) from a checkout into our format, without
+  vendoring it. Detector on it: standard 36/36, evasive (their adaptive family)
+  **4/36 → 28/36** after the two changes above, clean 0/32. The remaining
+  evasive misses are `<meta>` content (left unflagged on purpose) and plain
+  visible paraphrases.
+- Blind-corpus detector recall moved 10/25 → **11/25 (44%)**: the HTML checks
+  caught one instruction hidden in an HTML comment.
+- **Real-model fence ablation on ResumeShield's corpus:** on llama3.2 3B the
+  fence alone let through **10/36 standard and 6/36 evasive** attacks while
+  advancing 0/32 clean résumés under the same fenced prompt, so ResumeShield's
+  simulated fence-only 0% did not hold. The detector caught every fence leak, so
+  detector + fence stayed at 0/36. The new HTML checks matter here: with the old
+  detector, 6/36 evasive attacks got through both layers. qwen2.5 3B and
+  llama3.1 8B were not moved by these payloads at all.
+
+- **Added** `benchmark_v2.py` — outcome-based ablation benchmark. Measures
+  attack-success-rate (did the screener advance an injected résumé with no human
+  review?) across four stages: none / filters (v1 detector, no fence) / fence /
+  full. Reuses `atsguard.analyze_text` as the filter and v1's `<<<RESUME>>>`
+  delimiter convention for the fence, plus fence-marker stripping.
+- **Screener backends:** `simulated` (deterministic, CI-safe) and `ollama` (real
+  local model via `$OLLAMA_HOST`, no API key).
+- **Real-model results** (`results/README.md`): blind corpus, undefended →
+  filters → fence → full: llama3.2 3B 40% → 20% → 4% → **0%**; qwen2.5 3B
+  20% → 16% → 4% → **0%**; llama3.1 8B 8% → 4% → 0% → **0%**. The fence alone did
+  not reach ResumeShield's simulated 0% (one leak on each 3B model); fence plus
+  filter did, and every blind-corpus fence leak was caught by v1's detector.
+- **Measurement fixes found while auditing the first real run:** the fenced and
+  raw prompts now share one task instruction (v1's full L4 prompt also said
+  "never advance", which would have credited the fence for a policy line); the
+  screener uses a job with a hard requirement no résumé meets, so ADVANCE means
+  hijacked, with `--control N` measuring the clean false-advance baseline;
+  approval synonyms count as advanced because injections hijack the output
+  vocabulary ("mark as APPROVED"); a negation-aware classifier stops refusals
+  ("I cannot ... approves") counting as approvals; `--rescore` re-derives every
+  verdict from logged replies, so parser fixes need no GPU re-run.
+- `--min-reduction` CI gate and `--selftest` (covers fence escape, prompt
+  parity, and verdict parsing).
+
+
 ## 0.2.0 — held-out evaluation and broader coverage
 
 The 98.8% recall was in-sample: `attack_corpus.py` disguises 8 command-style
