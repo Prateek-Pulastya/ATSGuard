@@ -36,7 +36,6 @@ BLUE = (88, 166, 255)
 GRAY = (139, 148, 158)
 
 FONT = ImageFont.truetype(r"C:\Windows\Fonts\consola.ttf", 16)
-FONT_B = ImageFont.truetype(r"C:\Windows\Fonts\consolab.ttf", 16)
 TITLE_F = ImageFont.truetype(r"C:\Windows\Fonts\consolab.ttf", 15)
 
 STAGES = [
@@ -145,7 +144,6 @@ def main() -> int:
     os.makedirs(MEDIA, exist_ok=True)
     captured = []
     for slug, title, argv in STAGES:
-        cmd = " ".join(a if " " not in a else f'"{a[:40]}..."' for a in argv[1:])
         # tidy the display command
         disp = {
             "selftest": "python atsguard.py --selftest",
@@ -172,7 +170,7 @@ def main() -> int:
         ("detect - sanitize - harden - gate", 20, GRAY),
     ]))
     durations.append(1600)
-    for slug, title, disp, out in captured:
+    for _slug, title, disp, out in captured:
         frames.append(render(title, body_from_output(disp, out, typed_only=True)))
         durations.append(700)
         frames.append(render(title, body_from_output(disp, out)))

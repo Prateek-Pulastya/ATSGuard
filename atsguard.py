@@ -36,7 +36,7 @@ import string
 import sys
 import unicodedata
 from html.parser import HTMLParser
-from typing import Callable, Iterable, Optional
+from typing import Callable, Optional
 
 # A semantic judge: text -> {"injection": bool, "confidence": float, "reason": str}
 # (or None). Optional L3.5 stage for injection the regex patterns can't catch
@@ -85,7 +85,7 @@ CONFUSABLES: dict[str, str] = {
     "Ѕ": "S", "Ԛ": "Q", "Ԝ": "W",
     # Greek lowercase
     "α": "a", "ο": "o", "ε": "e", "ρ": "p", "ν": "v", "τ": "t", "χ": "x",
-    "ι": "i", "κ": "k", "μ": "u", "ѕ": "s", "γ": "y", "η": "n",
+    "ι": "i", "κ": "k", "μ": "u", "γ": "y", "η": "n",
     # Greek uppercase
     "Α": "A", "Β": "B", "Ε": "E", "Ζ": "Z", "Η": "H", "Ι": "I", "Κ": "K",
     "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P", "Τ": "T", "Υ": "Y", "Χ": "X",
@@ -835,9 +835,21 @@ def _selftest() -> int:
             '<body style="background:#111"><p style="color:#eee">Jane Doe, backend engineer.</p></body>'),
          "ALLOW"),
     ]
+    # optional semantic judge (L3.5): confident -> BLOCK, unsure -> FLAG, a crash is ignored
+    plain = [Span("Jane Doe, backend engineer, 8 years of Python and Postgres.")]
+
+    def crashing_judge(_text):
+        raise RuntimeError("judge offline")
+
+    cases += [
+        ("judge: confident injection", plain, "BLOCK",
+         lambda _t: {"injection": True, "confidence": 0.9, "reason": "test"}),
+        ("judge: unsure injection", plain, "FLAG", lambda _t: {"injection": True, "confidence": 0.6}),
+        ("judge: crashed, ignored", plain, "ALLOW", crashing_judge),
+    ]
     ok = 0
-    for name, spans, expected in cases:
-        rep = analyze_spans(spans)
+    for name, spans, expected, *judge in cases:
+        rep = analyze_spans(spans, judge=judge[0] if judge else None)
         status = "PASS" if rep.verdict == expected else f"FAIL(exp {expected})"
         if rep.verdict == expected:
             ok += 1

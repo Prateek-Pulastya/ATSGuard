@@ -5,3 +5,9 @@ pymupdf        # read PDF text + styling (layer 1 extraction)
 python-docx    # read DOCX text + styling, incl. hidden runs (layer 1)
 reportlab      # generate_test_files.py — build sample malicious PDFs
 pillow         # make_media.py, flowchart.py — screenshots, GIF, flowchart
+
+# v2 benchmarks, each imported only by the script that needs it:
+# google-genai   # benchmark_v2.py --backend gemini (hosted screener)
+# torch          # evaluate_classifiers.py (CPU build is enough)
+# transformers   # evaluate_classifiers.py
+# The ollama backend needs no package, only a running Ollama server.
