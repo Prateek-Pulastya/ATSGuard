@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased (2.1)
+
+- **Added** an optional semantic layer: `semantic_judge.py` plugs learned
+  prompt-injection classifiers into atsguard's existing `judge` hook, with
+  `--judge MODEL[@WINDOW]` (repeatable) and `--trust-remote-code` on
+  `atsguard.py` and `evaluate_external.py`. The core detector stays
+  stdlib-only; torch and transformers are imported only when `--judge` is used.
+  A model's own code only ever runs from a local folder. Its logic has a
+  torch-free selftest in CI.
+- **Measured** through that path, PIGuard (512-token windows) + ProtectAI
+  DeBERTa v2 (64): blind **11 → 16/25 (44% → 64%)**, held-out 12 → 15/28,
+  ResumeShield standard 36/36 and evasive 28/36 unchanged, **0 false positives**
+  on 32 ResumeShield + 1,200 synthetic clean résumés (and on 32 with an ordinary
+  SEO `<head>`), about 1 s per résumé on a laptop CPU.
+- **Corrected** a 2.0.0 claim (see the 2.0.0 entry and results/README.md): the
+  classifiers' extra ResumeShield evasive catches (28 → 32) were not detection.
+  Read as raw HTML, PIGuard scores any résumé with a `<meta name="description">`
+  tag as an injection, even a harmless one; the clean set had no such tags, so
+  the check missed it. The shipped judge reads extracted text, which removes
+  the artifact. `<meta>` payloads remain a known gap.
+- `Classifier` and `model_commit` moved from `evaluate_classifiers.py` into
+  `semantic_judge.py`, so there is one copy.
+
 ## 2.0.1 — 2026-12-07
 
 A patch release from a code review against simplicity and verifiability. No
@@ -89,7 +112,8 @@ are planned for 2.1.
   and stamps each result with the model's commit. Results: alone, ATSGuard beat
   PIGuard, ProtectAI DeBERTa v2 and fmops DistilBERT (which flagged all 1,232
   clean résumés); together with ATSGuard, PIGuard and ProtectAI lift blind
-  detection **11/25 → 16/25** and ResumeShield evasive 28 → 32 with 0 false
+  detection **11/25 → 16/25** and ResumeShield evasive 28 → 32 (corrected in
+  2.1: the 4 evasive gains were an artifact of reading raw HTML) with 0 false
   positives, at 0.1–0.8 s per résumé on a CPU.
 - **Added** a Bandit security scan to CI (medium severity and up). Bandit found
   raw bidi and zero-width characters written straight into the source (the

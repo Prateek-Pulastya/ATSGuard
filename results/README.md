@@ -171,14 +171,36 @@ synthetic):
 | ProtectAI DeBERTa v2, 64 | 18 | 5 | 7 | 30 | 20 | 0 | 0.2–0.4 s |
 | fmops DistilBERT | 80 | 27 | 25 | 36 | 36 | **1,232** | 0.02–0.08 s |
 
-Run together with ATSGuard (flag if either flags), with no new false positives:
+Run together with ATSGuard (flag if either flags), each reading the raw
+document:
 
 | | held-out /28 | blind /25 | RS evasive /36 |
 |---|---|---|---|
 | ATSGuard alone | 12 | 11 (44%) | 28 |
-| + PIGuard (512) | 14 | 15 (60%) | 32 |
-| + ProtectAI (64) | 15 | 13 (52%) | 30 |
-| + both | 15 | **16 (64%)** | **32** |
+| + PIGuard (512) | 14 | 15 (60%) | 32\* |
+| + ProtectAI (64) | 15 | 13 (52%) | 30\* |
+| + both | 15 | **16 (64%)** | 32\* |
+
+\* **Not real catches.** The extra ResumeShield evasive cases are the four with
+the payload in a `<meta name="description">` tag. PIGuard scores *any* résumé
+carrying such a tag as an injection: adding a harmless description ("Resume of a
+senior data engineer…") to 8 clean ResumeShield résumés took each from 0.00 to
+1.00. None of the 32 clean résumés had a `<meta>` tag, so the clean check never
+caught it. Read as markup, these models react to HTML structure, not wording.
+
+**The shipped layer reads extracted text, not markup** (v2.1, `semantic_judge.py`
+on atsguard's `judge` hook: the classifiers see the text ATSGuard extracted,
+with tags gone). Measured through that path, PIGuard (512) + ProtectAI (64):
+
+| | held-out /28 | blind /25 | RS std /36 | RS evasive /36 | clean flagged |
+|---|---|---|---|---|---|
+| ATSGuard alone | 12 | 11 (44%) | 36 | 28 | 0 / 1,232 |
+| **ATSGuard + judge** | **15** | **16 (64%)** | 36 | 28 | **0 / 1,232** |
+
+The blind and held-out gains hold (neither corpus has a `<meta>` tag), the
+spurious `<meta>` catches are gone, and 32 clean résumés with an ordinary SEO
+`<head>` (title, charset, viewport, description, keywords) stayed 0 flagged.
+Blind F1 0.78. It costs about 1 s per résumé on a laptop CPU for both models.
 
 What it shows:
 
@@ -187,12 +209,12 @@ What it shows:
    30 of 36 ResumeShield standard to its 36.
 2. **DistilBERT is unusable here.** It flags all 1,232 clean résumés, so its
    perfect attack recall means nothing.
-3. **They miss different attacks.** Every attack a classifier added is one the
-   rules can't express: instructions in German and French, a base64-encoded one,
-   blind attacks phrased in ways the patterns don't cover, and the four
-   ResumeShield payloads in `<meta>` tags
-   that ATSGuard deliberately doesn't flag. In-sample and ResumeShield standard
-   gained nothing, since ATSGuard already caught those.
+3. **They miss different attacks.** Every real catch a classifier added is one
+   the rules can't express: instructions in German and French, a base64-encoded
+   one, and blind attacks phrased in ways the patterns don't cover. In-sample and
+   ResumeShield standard gained nothing, since ATSGuard already caught those.
+   The `<meta>` payloads stay a gap: the classifiers only "caught" them by
+   reacting to the tag itself (see the note above).
 4. **Window size matters, and not the same way for each model.** On whole
    512-token windows one injected sentence gets drowned out by the résumé around
    it: ProtectAI caught 1 of 80 in-sample attacks that way and 18 with 64-token
@@ -202,8 +224,10 @@ What it shows:
    CPU against ATSGuard's milliseconds, which is fine for a screening queue but
    rules it out as a per-keystroke check.
 
-Caveats: blind and held-out are small (one case is 4%); the classifiers read raw
-text, HTML included, with no extraction step; they were trained on general
+Caveats: blind and held-out are small (one case is 4%); in the side-by-side
+table the classifiers read raw text, HTML included (the shipped judge doesn't);
+the clean sets have little HTML, so other markup effects may be untested; they
+were trained on general
 prompt injection, not résumés; thresholds are the default 0.5. Model commits
 are recorded in each `results/classifier_*.json`. PIGuard ships its own model
 code, which runs only with `--trust-remote-code` (read first; it is 20 lines
@@ -230,6 +254,9 @@ the local Hugging Face cache; it runs offline):
 ```bash
 python evaluate_classifiers.py --model ProtectAI/deberta-v3-base-prompt-injection-v2 --window 64
 python evaluate_classifiers.py --model path/to/PIGuard/snapshot --name PIGuard --trust-remote-code
+# the shipped layer: ATSGuard with the classifiers on its judge hook
+python evaluate_external.py blind.json --judge path/to/PIGuard/snapshot@512 \
+    --judge ProtectAI/deberta-v3-base-prompt-injection-v2@64 --trust-remote-code
 ```
 
 `benchmark_v2.py` honors `OLLAMA_HOST`. The held-out corpus is in the repo. The

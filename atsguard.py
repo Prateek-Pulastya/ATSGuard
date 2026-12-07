@@ -873,15 +873,25 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--text", help="analyze raw text instead of a file")
     ap.add_argument("--json", action="store_true", help="emit full JSON report")
     ap.add_argument("--selftest", action="store_true", help="run built-in tests")
+    ap.add_argument("--judge", action="append", metavar="MODEL[@WINDOW]",
+                    help="add a learned injection classifier as a semantic second pass "
+                         "(optional: torch + transformers, see semantic_judge.py); repeatable")
+    ap.add_argument("--trust-remote-code", action="store_true",
+                    help="let a --judge model in a local folder run its own code (read it first)")
     args = ap.parse_args(argv)
 
     if args.selftest:
         return _selftest()
 
+    judge = None
+    if args.judge:
+        import semantic_judge  # optional layer; the core stays stdlib-only
+        judge = semantic_judge.from_specs(args.judge, args.trust_remote_code)
+
     if args.text is not None:
-        report = analyze_text(args.text)
+        report = analyze_text(args.text, judge=judge)
     elif args.path:
-        report = analyze_spans(extract_any(args.path))
+        report = analyze_spans(extract_any(args.path), judge=judge)
     else:
         ap.print_help()
         return 2
