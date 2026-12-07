@@ -22,6 +22,17 @@
   the artifact. `<meta>` payloads remain a known gap.
 - `Classifier` and `model_commit` moved from `evaluate_classifiers.py` into
   `semantic_judge.py`, so there is one copy.
+- **Security** (from a review of the first version):
+  - **A failing judge now flags the résumé** instead of being skipped. Before,
+    padding a résumé until the judge crashed would have quietly switched the
+    semantic layer off. The judge also refuses text over 50,000 characters
+    (which then flags too) and scores windows in batches of 16, so memory stays
+    bounded.
+  - **Local models must be absolute paths.** A relative name that also exists
+    under the working directory is refused, so a planted folder can't stand in
+    for a hub model and run its code; hub ids load only from the local cache.
+  - Batching gives identical scores, and blind 16/25 and held-out 15/28 are
+    unchanged.
 
 ## 2.0.1 — 2026-12-07
 

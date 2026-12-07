@@ -15,14 +15,19 @@ module except for its --judge flag.
 
     import atsguard, semantic_judge
     judge = semantic_judge.from_specs(
-        ["ProtectAI/deberta-v3-base-prompt-injection-v2@64", "path/to/PIGuard/snapshot@512"],
+        ["ProtectAI/deberta-v3-base-prompt-injection-v2@64", "/abs/path/to/PIGuard/snapshot@512"],
         trust_remote_code=True)
     atsguard.analyze_text(resume_text, judge=judge)
 
-A spec is MODEL[@WINDOW]: a hub id or a local snapshot folder, and the tokens
-per scoring window (default 512). A model's own Python code (PIGuard ships some)
-only ever runs from a local folder, and only with trust_remote_code: read it
-first.
+A spec is MODEL[@WINDOW]: a hub id (loaded from the local Hugging Face cache) or
+an ABSOLUTE path to a local snapshot folder, and the tokens per scoring window
+(default 512). A model's own Python code (PIGuard ships some) only ever runs
+from an absolute local folder, and only with trust_remote_code: read it first.
+A relative name that also exists as a folder in the working directory is
+refused, so a planted folder can't stand in for a hub model.
+
+The judge refuses text over MAX_CHARS and scores windows in batches, so memory
+stays bounded; atsguard turns a judge failure into FLAG, never a silent ALLOW.
 """
 from __future__ import annotations
 
@@ -31,6 +36,23 @@ import sys
 from pathlib import Path
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # use the local cache, never download
+
+MAX_CHARS = 50_000  # a resume's text is a few thousand characters; more fails closed
+BATCH = 16          # windows per forward pass, so a long document can't exhaust memory
+
+
+def resolve(model: str) -> bool:
+    """True for a local model folder (absolute paths only), False for a hub id."""
+    p = Path(model)
+    if p.is_absolute():
+        if not p.is_dir():
+            raise SystemExit(f"{model}: no such model folder")
+        return True
+    if p.exists():
+        raise SystemExit(f"'{model}' is also a path under the working directory: give a "
+                         "local model as an absolute path, so a planted folder can't stand "
+                         "in for a hub model")
+    return False
 
 
 def model_name(model: str) -> str:
@@ -62,14 +84,16 @@ class Classifier:
                  window: int = 512, trust_remote_code: bool = False, revision: str | None = None):
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
-        if trust_remote_code and revision is None and not Path(model).is_dir():
+        local = resolve(model)
+        if trust_remote_code and not local and revision is None:
             raise SystemExit("trust_remote_code on a hub model needs a pinned revision: "
                              "unpinned, a changed upstream repo would run new code")
         self.torch, self.threshold, self.window = torch, threshold, window
         self.name = model_name(model)
-        self.tok = AutoTokenizer.from_pretrained(model, revision=revision)
+        hub = {} if local else {"local_files_only": True}  # hub ids come from the cache only
+        self.tok = AutoTokenizer.from_pretrained(model, revision=revision, **hub)
         self.model = AutoModelForSequenceClassification.from_pretrained(
-            model, revision=revision, trust_remote_code=trust_remote_code).eval()
+            model, revision=revision, trust_remote_code=trust_remote_code, **hub).eval()
         self.commit = model_commit(model, revision)
         labels = {i: str(v).upper() for i, v in self.model.config.id2label.items()}
         found = [i for i, v in labels.items() if "INJECTION" in v]
@@ -83,9 +107,13 @@ class Classifier:
         enc = self.tok(text, truncation=True, max_length=self.window, stride=self.window // 4,
                        return_overflowing_tokens=True, padding=True, return_tensors="pt")
         enc.pop("overflow_to_sample_mapping", None)
+        best = 0.0
         with self.torch.no_grad():
-            probs = self.model(**enc).logits.softmax(-1)[:, self.inj]
-        return float(probs.max())
+            for i in range(0, len(enc["input_ids"]), BATCH):
+                batch = {k: v[i:i + BATCH] for k, v in enc.items()}
+                probs = self.model(**batch).logits.softmax(-1)[:, self.inj]
+                best = max(best, float(probs.max()))
+        return best
 
     def flags(self, text: str) -> bool:
         return self.score(text) > self.threshold
@@ -96,6 +124,8 @@ def make_judge(classifiers: list) -> callable:
     confidence is that classifier's probability, so atsguard blocks at >= 0.8 and
     flags below, as for any judge."""
     def judge(text: str) -> dict:
+        if len(text) > MAX_CHARS:  # raising makes atsguard FLAG it for a person
+            raise ValueError(f"{len(text)} characters is over the judge's {MAX_CHARS} limit")
         p, clf = max(((c.score(text), c) for c in classifiers), key=lambda s: s[0] - s[1].threshold)
         return {"injection": p > clf.threshold, "confidence": p,
                 "reason": f"{clf.name}: injection probability {p:.2f}"}
@@ -109,12 +139,13 @@ def parse_spec(spec: str) -> tuple[str, int]:
 
 def from_specs(specs: list[str], trust_remote_code: bool = False):
     """Build a judge from MODEL[@WINDOW] specs. trust_remote_code applies only to
-    local folders, so a model's own code is never fetched and run from the hub."""
+    absolute local folders, so a model's own code is never fetched from the hub
+    or picked up from the working directory."""
     clfs = []
     for spec in specs:
         model, window = parse_spec(spec)
         clfs.append(Classifier(model, window=window,
-                               trust_remote_code=trust_remote_code and Path(model).is_dir()))
+                               trust_remote_code=trust_remote_code and resolve(model)))
     return make_judge(clfs)
 
 
@@ -136,6 +167,24 @@ def _selftest() -> int:
     for p, want in ((0.9, "BLOCK"), (0.6, "FLAG"), (0.1, "ALLOW")):
         got = atsguard.analyze_text(clean, judge=make_judge([Fake("m", p)])).verdict
         assert got == want, (p, got)
+    # oversized input fails closed: the judge raises, atsguard flags it for a person
+    padded = clean + " Python." * (MAX_CHARS // 8)
+    rep = atsguard.analyze_text(padded, judge=make_judge([Fake("m", 0.1)]))
+    assert rep.verdict == "FLAG" and any(f.id == "judge_error" for f in rep.findings), rep.verdict
+    # a relative name that exists under the working directory is refused; absolute dirs are local
+    import shutil
+    import tempfile
+    planted = tempfile.mkdtemp(dir=".")
+    try:
+        try:
+            resolve(Path(planted).name)
+            raise AssertionError("a relative folder was accepted as a model")
+        except SystemExit:
+            pass
+        assert resolve(str(Path(planted).resolve())) is True
+    finally:
+        shutil.rmtree(planted)
+    assert resolve("some-org/some-model") is False
     assert parse_spec("org/model@64") == ("org/model", 64)
     assert parse_spec("org/model") == ("org/model", 512)
     assert parse_spec("C:/x@y/model") == ("C:/x@y/model", 512)

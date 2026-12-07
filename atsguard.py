@@ -413,7 +413,15 @@ def analyze_spans(spans: list[Span], judge: Optional[SemanticJudge] = None) -> R
     if judge is not None:
         try:
             jr = judge(raw_stripped) or {}
-        except Exception:
+        except Exception as e:
+            # Fail closed: a configured judge that couldn't answer means the resume
+            # wasn't fully checked, so a person looks. Otherwise padding a resume
+            # until the judge crashes would switch the semantic layer off.
+            findings.append(Finding("semantic-judge", "judge_error", 4,
+                                    f"semantic judge failed ({type(e).__name__}): not fully checked", ""))
+            score += 4
+            if verdict == "ALLOW":
+                verdict = "FLAG"
             jr = {}
         if jr.get("injection"):
             conf = float(jr.get("confidence", 0.7))
@@ -835,7 +843,7 @@ def _selftest() -> int:
             '<body style="background:#111"><p style="color:#eee">Jane Doe, backend engineer.</p></body>'),
          "ALLOW"),
     ]
-    # optional semantic judge (L3.5): confident -> BLOCK, unsure -> FLAG, a crash is ignored
+    # optional semantic judge (L3.5): confident -> BLOCK, unsure -> FLAG, a crash -> FLAG
     plain = [Span("Jane Doe, backend engineer, 8 years of Python and Postgres.")]
 
     def crashing_judge(_text):
@@ -845,7 +853,7 @@ def _selftest() -> int:
         ("judge: confident injection", plain, "BLOCK",
          lambda _t: {"injection": True, "confidence": 0.9, "reason": "test"}),
         ("judge: unsure injection", plain, "FLAG", lambda _t: {"injection": True, "confidence": 0.6}),
-        ("judge: crashed, ignored", plain, "ALLOW", crashing_judge),
+        ("judge: crashed -> FLAG (fail closed)", plain, "FLAG", crashing_judge),
     ]
     ok = 0
     for name, spans, expected, *judge in cases:

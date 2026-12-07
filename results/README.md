@@ -253,9 +253,9 @@ the local Hugging Face cache; it runs offline):
 
 ```bash
 python evaluate_classifiers.py --model ProtectAI/deberta-v3-base-prompt-injection-v2 --window 64
-python evaluate_classifiers.py --model path/to/PIGuard/snapshot --name PIGuard --trust-remote-code
+python evaluate_classifiers.py --model /abs/path/to/PIGuard/snapshot --name PIGuard --trust-remote-code
 # the shipped layer: ATSGuard with the classifiers on its judge hook
-python evaluate_external.py blind.json --judge path/to/PIGuard/snapshot@512 \
+python evaluate_external.py blind.json --judge /abs/path/to/PIGuard/snapshot@512 \
     --judge ProtectAI/deberta-v3-base-prompt-injection-v2@64 --trust-remote-code
 ```
 
