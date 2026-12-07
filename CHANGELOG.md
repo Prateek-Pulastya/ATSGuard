@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.0.1 — 2026-12-07
 
-From a code review against simplicity and verifiability:
+A patch release from a code review against simplicity and verifiability. No
+detector behaviour changed: every corpus result and the CI gate are identical.
 
 - **Fixed** the Gemini reproduce command: it ran the default `gemini-3.6-flash`,
   but the published results are `gemini-3.1-flash-lite` (whose free tier also
