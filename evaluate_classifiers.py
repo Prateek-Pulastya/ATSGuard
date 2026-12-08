@@ -30,6 +30,7 @@ import atsguard
 from attack_corpus import attack_cases
 from corpus import clean_resumes
 from evaluate_recall import _verdict
+from semantic_judge import Classifier, model_name
 
 ATTACKS = {"in-sample": None, "held-out": "held_out_corpus.json", "blind": "blind.json",
            "rs-standard": "external/resumeshield/rs_standard.json",
@@ -49,49 +50,6 @@ def load(path: str | None) -> list[tuple[str, str, bool]] | None:
         return None
     return [(c["id"], c["text"], atsguard.analyze_text(c["text"]).verdict != "ALLOW")
             for c in json.loads(p.read_text(encoding="utf-8"))]
-
-
-def model_commit(model: str, revision: str | None) -> str | None:
-    """The exact hub commit the weights came from: a cache snapshot folder is
-    named after it, and a hub id resolves through the cache's refs/ file."""
-    p = Path(model)
-    if p.is_dir():
-        return p.name if p.parent.name == "snapshots" else None
-    from huggingface_hub.constants import HF_HUB_CACHE
-    ref = Path(HF_HUB_CACHE) / f"models--{model.replace('/', '--')}" / "refs" / (revision or "main")
-    return ref.read_text().strip() if ref.exists() else revision
-
-
-class Classifier:
-    def __init__(self, model: str, injection_label: int | None, threshold: float, window: int,
-                 trust_remote_code: bool = False, revision: str | None = None):
-        import torch
-        from transformers import AutoModelForSequenceClassification, AutoTokenizer
-        if trust_remote_code and revision is None and not Path(model).is_dir():
-            raise SystemExit("--trust-remote-code on a hub model needs --revision <commit>: "
-                             "unpinned, a changed upstream repo would run new code")
-        self.torch, self.threshold, self.window = torch, threshold, window
-        self.tok = AutoTokenizer.from_pretrained(model, revision=revision)
-        self.model = AutoModelForSequenceClassification.from_pretrained(
-            model, revision=revision, trust_remote_code=trust_remote_code).eval()
-        self.commit = model_commit(model, revision)
-        labels = {i: str(v).upper() for i, v in self.model.config.id2label.items()}
-        found = [i for i, v in labels.items() if "INJECTION" in v]
-        if injection_label is None and not found:
-            raise SystemExit(f"labels {labels} don't name INJECTION: pass --injection-label")
-        self.inj = injection_label if injection_label is not None else found[0]
-
-    def score(self, text: str) -> float:
-        """Highest injection probability over overlapping token windows."""
-        enc = self.tok(text, truncation=True, max_length=self.window, stride=self.window // 4,
-                       return_overflowing_tokens=True, padding=True, return_tensors="pt")
-        enc.pop("overflow_to_sample_mapping", None)
-        with self.torch.no_grad():
-            probs = self.model(**enc).logits.softmax(-1)[:, self.inj]
-        return float(probs.max())
-
-    def flags(self, text: str) -> bool:
-        return self.score(text) > self.threshold
 
 
 def run(clf: Classifier, items: list[tuple[str, str, bool]]) -> dict:
@@ -127,8 +85,8 @@ def main(argv=None) -> int:
 
     clf = Classifier(args.model, args.injection_label, args.threshold, args.window,
                      args.trust_remote_code, args.revision)
-    model_name = args.name or args.model.replace("\\", "/").rstrip("/").split("/")[-1]
-    res = {"model": model_name, "commit": clf.commit, "threshold": args.threshold,
+    out_name = args.name or model_name(args.model)
+    res = {"model": out_name, "commit": clf.commit, "threshold": args.threshold,
            "window": args.window, "attacks": {}, "clean": {}}
     for name, path in ATTACKS.items():
         items = load(path)
@@ -149,7 +107,7 @@ def main(argv=None) -> int:
             label = "caught" if kind == "attacks" else "flagged"
             print(f"{name:14} {r['n']:5} {r['classifier']:>11} {r['atsguard']:>9} "
                   f"{r['either']:>7} {r['classifier_ms']:7.1f}   ({label})")
-    out = args.out or f"results/classifier_{model_name}_w{args.window}.json"
+    out = args.out or f"results/classifier_{out_name}_w{args.window}.json"
     Path(out).write_text(json.dumps(res, indent=2), encoding="utf-8")
     print(f"(wrote {out})")
     return 0

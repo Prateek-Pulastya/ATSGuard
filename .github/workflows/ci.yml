@@ -25,6 +25,8 @@ jobs:
         run: python atsguard.py --selftest
       - name: benchmark selftest (fence escape, prompt parity, verdict parsing)
         run: python benchmark_v2.py --selftest
+      - name: semantic judge selftest (stand-in classifiers, no torch)
+        run: python semantic_judge.py --selftest
       - name: regression gate (FP, in-sample, held-out, filters-only ratchets)
         run: python ci_gate.py
       - name: ablation smoke run (simulated screener)
