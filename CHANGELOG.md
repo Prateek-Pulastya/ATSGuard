@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased (2.1)
+## 2.1.0 — 2026-12-08
+
+Adds an optional semantic second pass and corrects a 2.0.0 claim. The plan's
+other v2.1 goals (image/PDF render-before-reading, 80% recall on unseen
+attacks) are still open.
 
 - **Added** an optional semantic layer: `semantic_judge.py` plugs learned
   prompt-injection classifiers into atsguard's existing `judge` hook, with
