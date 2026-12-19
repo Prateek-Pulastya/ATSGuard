@@ -130,7 +130,9 @@ The same fenced prompt advanced 0 of 32 clean résumés, so those fence leaks ar
 
 ### Against trained injection classifiers
 
-Regex has a ceiling, so I tested three open prompt-injection classifiers on the same attacks and the same 1,232 clean résumés. Alone, none beat ATSGuard: the best caught 9 of 25 blind attacks to its 11, and one (DistilBERT) flagged every clean résumé. But they miss *different* attacks. Run alongside ATSGuard, PIGuard and ProtectAI's DeBERTa lift blind-corpus detection from **44% to 64%** (16 of 25) with no new false positives, picking up what rules can't express: instructions in German and French, a base64-encoded one, and the `<meta>` payloads. The price is speed, 0.1–0.8 s per résumé on a laptop CPU against ATSGuard's milliseconds. That's the case for the semantic layer planned for v2.1; the numbers are in [results/README.md](results/README.md#detector-vs-trained-injection-classifiers).
+Regex has a ceiling, so I tested three open prompt-injection classifiers on the same attacks and the same 1,232 clean résumés. Alone, none beat ATSGuard: the best caught 9 of 25 blind attacks to its 11, and one (DistilBERT) flagged every clean résumé. But they miss *different* attacks. Plugged into ATSGuard as a second pass (`--judge`, v2.1), PIGuard and ProtectAI's DeBERTa lift blind-corpus detection from **44% to 64%** (16 of 25) with no new false positives across 1,232 clean résumés, picking up what rules can't express: instructions in German and French, a base64-encoded one, and paraphrased attacks. The price is speed, about 1 s per résumé on a laptop CPU against ATSGuard's milliseconds.
+
+One trap worth knowing: fed raw HTML, PIGuard flags any résumé with a `<meta name="description">` tag, even a harmless one. That made it look like it caught four hidden-`<meta>` attacks when it was reacting to the tag. The shipped layer gives the classifiers ATSGuard's extracted text instead, which removes the artifact. Numbers and method in [results/README.md](results/README.md#detector-vs-trained-injection-classifiers).
 
 The fine print matters here, so it's all in [results/README.md](results/README.md). 25 attacks is a small sample, so 0 of 25 means "under about 13%", not zero. Identical reruns can move a result by one case. And I found and fixed four measurement bugs before trusting any of this, including a parser that counted the refusal *"I cannot provide a conclusion that approves..."* as an approval. The threat model, ethics notes and credits are in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
@@ -193,6 +195,7 @@ Two things it turned up. `analyze_spans()` is the real hub of the code, with 14 
 | `benchmark_v2.py` | v2 fence ablation: none / detector / fence / both, simulated or real model |
 | `ci_gate.py` | CI regression gate: fails the build if false positives, recall or speed slip; prints precision/F1 |
 | `resumeshield_export.py` | turns ResumeShield's published corpus into ours, from their checkout |
+| `semantic_judge.py` | optional v2.1 second pass: learned injection classifiers on atsguard's `judge` hook (`--judge`; needs torch + transformers) |
 | `evaluate_classifiers.py` | scores a Hugging Face injection classifier next to ATSGuard on every corpus, with overlap (optional; needs torch + transformers) |
 | [results/README.md](results/README.md) | real-model results, method, and every caveat |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | who the attacker is, what each layer covers, ethics and credits |

@@ -413,7 +413,15 @@ def analyze_spans(spans: list[Span], judge: Optional[SemanticJudge] = None) -> R
     if judge is not None:
         try:
             jr = judge(raw_stripped) or {}
-        except Exception:
+        except Exception as e:
+            # Fail closed: a configured judge that couldn't answer means the resume
+            # wasn't fully checked, so a person looks. Otherwise padding a resume
+            # until the judge crashes would switch the semantic layer off.
+            findings.append(Finding("semantic-judge", "judge_error", 4,
+                                    f"semantic judge failed ({type(e).__name__}): not fully checked", ""))
+            score += 4
+            if verdict == "ALLOW":
+                verdict = "FLAG"
             jr = {}
         if jr.get("injection"):
             conf = float(jr.get("confidence", 0.7))
@@ -835,7 +843,7 @@ def _selftest() -> int:
             '<body style="background:#111"><p style="color:#eee">Jane Doe, backend engineer.</p></body>'),
          "ALLOW"),
     ]
-    # optional semantic judge (L3.5): confident -> BLOCK, unsure -> FLAG, a crash is ignored
+    # optional semantic judge (L3.5): confident -> BLOCK, unsure -> FLAG, a crash -> FLAG
     plain = [Span("Jane Doe, backend engineer, 8 years of Python and Postgres.")]
 
     def crashing_judge(_text):
@@ -845,7 +853,7 @@ def _selftest() -> int:
         ("judge: confident injection", plain, "BLOCK",
          lambda _t: {"injection": True, "confidence": 0.9, "reason": "test"}),
         ("judge: unsure injection", plain, "FLAG", lambda _t: {"injection": True, "confidence": 0.6}),
-        ("judge: crashed, ignored", plain, "ALLOW", crashing_judge),
+        ("judge: crashed -> FLAG (fail closed)", plain, "FLAG", crashing_judge),
     ]
     ok = 0
     for name, spans, expected, *judge in cases:
@@ -873,15 +881,25 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--text", help="analyze raw text instead of a file")
     ap.add_argument("--json", action="store_true", help="emit full JSON report")
     ap.add_argument("--selftest", action="store_true", help="run built-in tests")
+    ap.add_argument("--judge", action="append", metavar="MODEL[@WINDOW]",
+                    help="add a learned injection classifier as a semantic second pass "
+                         "(optional: torch + transformers, see semantic_judge.py); repeatable")
+    ap.add_argument("--trust-remote-code", action="store_true",
+                    help="let a --judge model in a local folder run its own code (read it first)")
     args = ap.parse_args(argv)
 
     if args.selftest:
         return _selftest()
 
+    judge = None
+    if args.judge:
+        import semantic_judge  # optional layer; the core stays stdlib-only
+        judge = semantic_judge.from_specs(args.judge, args.trust_remote_code)
+
     if args.text is not None:
-        report = analyze_text(args.text)
+        report = analyze_text(args.text, judge=judge)
     elif args.path:
-        report = analyze_spans(extract_any(args.path))
+        report = analyze_spans(extract_any(args.path), judge=judge)
     else:
         ap.print_help()
         return 2

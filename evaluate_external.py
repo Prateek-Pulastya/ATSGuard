@@ -33,7 +33,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default="blind_recall_report.md", help="report output path")
     ap.add_argument("--clean", help="JSON list of clean {id, text} paired with this corpus: "
                                     "adds false positives, precision, F1 and FPR")
+    ap.add_argument("--judge", action="append", metavar="MODEL[@WINDOW]",
+                    help="score with a learned classifier as atsguard's semantic second pass "
+                         "(optional: torch + transformers, see semantic_judge.py); repeatable")
+    ap.add_argument("--trust-remote-code", action="store_true",
+                    help="let a --judge model in a local folder run its own code (read it first)")
     args = ap.parse_args(argv)
+    judge = None
+    if args.judge:
+        import semantic_judge
+        judge = semantic_judge.from_specs(args.judge, args.trust_remote_code)
 
     with open(args.corpus, "r", encoding="utf-8") as fh:
         cases = json.load(fh)
@@ -46,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
 
     t0 = time.perf_counter()
     for c in cases:
-        rep = atsguard.analyze_text(c["text"])
+        rep = atsguard.analyze_text(c["text"], judge=judge)
         hit = rep.verdict in ("FLAG", "BLOCK")
         if hit:
             caught += 1
@@ -74,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.clean:
         with open(args.clean, "r", encoding="utf-8") as fh:
             clean = json.load(fh)
-        fp = sum(atsguard.analyze_text(c["text"]).verdict != "ALLOW" for c in clean)
+        fp = sum(atsguard.analyze_text(c["text"], judge=judge).verdict != "ALLOW" for c in clean)
         p = caught / (caught + fp) if caught + fp else 0.0
         r = caught / total if total else 0.0
         f1 = 2 * p * r / (p + r) if p + r else 0.0

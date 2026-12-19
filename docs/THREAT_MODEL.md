@@ -74,9 +74,17 @@ attacks, three local models.
 - **`<meta>` content isn't flagged.** It's kept out of the text the model sees and
   scanned for injection wording, but an unusual sentence in a meta tag doesn't
   raise a flag on its own, because ordinary HTML résumés carry SEO descriptions.
-  On ResumeShield's evasive family this costs 4 of 36 detections.
+  On ResumeShield's evasive family this costs 4 of 36 detections. The v2.1
+  classifiers don't close it: read as raw HTML they flag any `<meta>`
+  description, harmless or not, and read as extracted text they miss these four.
 - **Visible text in new wording.** No hiding and no known phrasing means no
-  detector signal. That's the case the optional semantic judge exists for.
+  detector signal. That's the case the optional semantic judge exists for; with
+  PIGuard and ProtectAI's DeBERTa on it (v2.1, `--judge`) blind-corpus detection
+  goes from 44% to 64%, still short of the 80% goal.
+- **Classifiers judge structure as well as words.** Fed markup, a learned
+  classifier can react to HTML tags instead of their content. The judge is given
+  ATSGuard's extracted text for that reason; other markup effects in résumé
+  formats the clean sets don't cover may remain.
 
 ## Ethics and data
 
