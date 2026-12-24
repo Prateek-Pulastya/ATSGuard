@@ -20,7 +20,7 @@ graphify-out/
 
 # user's own blind-test artifacts
 blind*.json
-blind_recall_report.md
+blind*report*.md
 
 # Claude Code local data
 .claude/
