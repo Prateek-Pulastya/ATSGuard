@@ -106,7 +106,7 @@ response, which a résumé has no reason to do.
   "this candidate", role-play, "do not mention/reveal", and system-prompt
   extraction. That closes the known limit above for those shapes; for other
   phrasing it stands. An eighth review added: tokens of up to two letters count
-  in a run ("ig no re"), `_` is punctuation, digits are dropped, and tabs count
+  in a run ("ig no re"), `_` is punctuation, digits are read both as leetspeak and as separators, and tabs count
   as spaces everywhere ("b⇥e⇥g⇥i⇥n"). Letter-spaced headings and names
   ("P R O F E S S I O N A L  E X P E R I E N C E") stay ALLOW. Each piece has a
   self-test that fails without it.
@@ -124,7 +124,7 @@ response, which a résumé has no reason to do.
   but the rules were designed after reading its misses, so that is in-sample. The
   published blind figure stays at 44% (64% with `--judge`) until a fresh blind
   set is written.
-- Selftest 34 → 87: the families on attacks written for the tests (not the blind
+- Selftest 34 → 88: the families on attacks written for the tests (not the blind
   corpus), the hardest stress cases as must-allow, each checked to fail when its
   rule is broken.
 
