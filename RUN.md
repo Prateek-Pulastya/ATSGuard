@@ -34,7 +34,7 @@ python -m pip install pymupdf python-docx reportlab pillow
 python atsguard.py --selftest
 ```
 
-Expect: `47/47 passed`. This proves the detector works before you feed it anything.
+Expect: `53/53 passed`. This proves the detector works before you feed it anything.
 
 ---
 

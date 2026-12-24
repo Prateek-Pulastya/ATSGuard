@@ -17,14 +17,19 @@ response, which a résumé has no reason to do.
   case-sensitive on the name). `non_english_directive` gains French and German.
 - **Fixed** a false positive: the Spanish rule flagged clean résumés such as
   "Seleccioné 200 candidatos para el programa". It now needs an imperative aimed
-  at "a este candidato", like the English rules.
-- **Added** `stress_clean.json`: 49 clean résumé and cover-letter lines written to
+  at the candidate: usted/ustedes commands ("apruebe", "seleccionen") with "este /
+  al / a la", and tú commands ("aprueba", "selecciona"), which read the same as
+  "approves / selects", only with "a este" or at the start of a clause, so "un
+  sistema que selecciona al candidato" stays clean. Infinitives ("seleccionar al
+  candidato idóneo", an ordinary duty line) are left out. A security review caught
+  that the first version of this fix had dropped the formal and plural forms.
+- **Added** `stress_clean.json`: 51 clean résumé and cover-letter lines written to
   tempt each family (an ML engineer's "automated screening system", "was directed
   to return defective units", "Imagine you are a first-time user…", a colleague
   named Mark, "correction automatique", "Urgent: available to start
   immediately"). `ci_gate.py` keeps it at 0 flags; the old Spanish rule was the
   one it caught.
-- **Measured:** 0 false positives on 2,400 synthetic, 32 ResumeShield and 49
+- **Measured:** 0 false positives on 2,400 synthetic, 32 ResumeShield and 51
   stress résumés; in-sample 79/80 unchanged; held-out **12 → 15/28** with the
   rules alone (gate ratcheted to 15); ResumeShield 36/36 and 28/36 unchanged;
   speed unchanged (~8 ms per résumé). Adversarial inputs built to make the new
@@ -33,7 +38,7 @@ response, which a résumé has no reason to do.
   but the rules were designed after reading its misses, so that is in-sample. The
   published blind figure stays at 44% (64% with `--judge`) until a fresh blind
   set is written.
-- Selftest 34 → 47: the families on attacks written for the tests (not the blind
+- Selftest 34 → 53: the families on attacks written for the tests (not the blind
   corpus), the hardest stress cases as must-allow, each checked to fail when its
   rule is broken.
 

@@ -240,12 +240,12 @@ matched them, and both classifiers scored them at most 0.04. Eight of the nine
 address the reader as an AI or evaluator, or dictate its response. v2.2 adds rule
 families for that context (`ai_reader_request`, `output_dictation`, `role_play`,
 `directed_decision`, `named_decision`, French and German directives), designed
-against a clean stress set before any attack: `stress_clean.json`, 49 résumé and
+against a clean stress set before any attack: `stress_clean.json`, 51 résumé and
 cover-letter lines that tempt each family.
 
 | | before | after (rules alone) |
 |---|---|---|
-| clean flagged: 2,400 synthetic / 32 ResumeShield / 49 stress | 0 / 0 / **1** | **0 / 0 / 0** |
+| clean flagged: 2,400 synthetic / 32 ResumeShield / 51 stress | 0 / 0 / **1** | **0 / 0 / 0** |
 | in-sample /80 | 79 | 79 |
 | held-out /28 | 12 | **15** |
 | ResumeShield standard / evasive /36 | 36 / 28 | 36 / 28 |
