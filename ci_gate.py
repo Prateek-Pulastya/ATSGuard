@@ -41,7 +41,8 @@ def slowest_pattern_ms() -> tuple[float, str]:
     runs = ("\n" * 8000, "\r\n" * 4000, "\n\x0c" * 4000, "\u2028" * 8000,
             "\u3000" * 8000, "\u00a0" * 8000, ".\u00a0" * 4000)
     worst = (0.0, "")
-    for pid, _, _, rx in atsguard.INJECTION_PATTERNS:
+    rules = list(atsguard.INJECTION_PATTERNS) + [("_SPLIT_SPACED", "", 0, atsguard._SPLIT_SPACED)]
+    for pid, _, _, rx in rules:
         for run in runs:
             t0 = time.perf_counter()
             for _ in rx.finditer(run):
