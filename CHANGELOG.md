@@ -113,8 +113,11 @@ response, which a résumé has no reason to do.
   **Where this stops:** splitting words into fragments of three or more letters
   ("ign ore pre vious") is ordinary word-splitting, not spacing. Joining prose
   tokens that long would invent words across real word boundaries, so the
-  rules don't try; that is left to the optional `--judge` classifiers and to
-  the fence, which never depend on the detector.
+  rules don't try. The same goes for digits used as leet letters *and* as
+  separators in one run ("1 g 1 n 0 r 3"): each digit would be a guess, and
+  text that garbled is hard for the target model to follow too. Both are
+  left to the optional `--judge` classifiers and to the fence, which never
+  depend on the detector.
 - **Measured:** 0 false positives on 2,400 synthetic, 32 ResumeShield and 51
   stress résumés; in-sample 79/80 unchanged; held-out **12 → 15/28** with the
   rules alone (gate ratcheted to 15); ResumeShield 36/36 and 28/36 unchanged;
