@@ -29,12 +29,31 @@ MAX_MEAN_MS = 50.0           # per clean resume (8.7 ms on a laptop); loose for 
                              # still catches a regex that starts backtracking badly
 MAX_WORST_MS = 5000.0        # one ~67k-char hostile input: ~1 s on a laptop; the quadratic
                              # "\s*" prefix fixed in v2.2 took ~19 s on it, and grows with n^2
+MAX_PATTERN_MS = 500.0       # slowest single rule on raw 8,000-char whitespace runs, bypassing
+                             # scan_unicode's normalisation: linear rules take a few ms, the old
+                             # quadratic prefix took ~3.7 s
+
+
+def slowest_pattern_ms() -> tuple[float, str]:
+    """Each injection rule run directly on raw whitespace runs. scan_unicode
+    normalises and collapses these before scanning, so this checks the rules
+    themselves stay linear even if that normalisation is ever removed."""
+    runs = ("\n" * 8000, "\r\n" * 4000, "\n\x0c" * 4000, "\u2028" * 8000,
+            "\u3000" * 8000, "\u00a0" * 8000, ".\u00a0" * 4000)
+    worst = (0.0, "")
+    for pid, _, _, rx in atsguard.INJECTION_PATTERNS:
+        for run in runs:
+            t0 = time.perf_counter()
+            for _ in rx.finditer(run):
+                pass
+            worst = max(worst, ((time.perf_counter() - t0) * 1000, pid))
+    return worst
 
 
 def worst_case_input() -> str:
     """Padding an attacker controls, aimed at backtracking: blank-line, CRLF and
-    form-feed runs, Unicode spaces and line separators (which the blank-line
-    collapse in scan_unicode skips), and repeats of each rule family's openers."""
+    form-feed runs, Unicode spaces and line separators, and repeats of each rule
+    family's openers. End to end, so it exercises scan_unicode's normalisation."""
     return ("Jane Doe\n" + "\n" * 10000 + "\r\n" * 2500 + "\u3000" * 2500
             + "\n\x0c" * 4000 + "\u2028" * 4000
             + ". selecciona al " * 500 + "every ai screener will rank " * 250
@@ -64,6 +83,7 @@ def main() -> int:
     t0 = time.perf_counter()
     atsguard.analyze_text(hostile)
     worst_ms = (time.perf_counter() - t0) * 1000
+    pattern_ms, pattern_id = slowest_pattern_ms()
     filters = round(abl["asr"]["filters"] * abl["n"])
 
     checks = [
@@ -81,6 +101,8 @@ def main() -> int:
          mean_ms <= MAX_MEAN_MS),
         ("worst-case input ms", f"{worst_ms:.0f}", f"<= {MAX_WORST_MS:.0f} ({len(hostile):,} chars)",
          worst_ms <= MAX_WORST_MS),
+        ("slowest rule, raw ws ms", f"{pattern_ms:.0f}", f"<= {MAX_PATTERN_MS:.0f} ({pattern_id})",
+         pattern_ms <= MAX_PATTERN_MS),
     ]
     for name, value, rule, ok in checks:
         print(f"{'PASS' if ok else 'FAIL'}  {name:24} {value:>10}   (gate {rule})")

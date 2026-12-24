@@ -38,6 +38,15 @@ response, which a résumé has no reason to do.
   form-feed and Unicode-space runs, repeated rule openers): ~1 s now, ~19 s with
   the old prefix, ceiling 5 s. Inputs are not length-capped before scanning,
   since skipping text past a cap would let an attacker hide the payload there.
+- **Fixed** a bypass that fix introduced (also from a security review): the
+  lookbehind only accepted a plain space or tab before the verb, so a form feed,
+  U+2028 or non-breaking spaces dodged it. `scan_unicode` now normalises exotic
+  whitespace before the collapses (line-like characters to `\n`, other Unicode
+  spaces to a plain space), which also closes the same trick against every
+  other rule. `ci_gate.py` adds a per-rule check that runs each rule directly on
+  raw whitespace runs, bypassing that normalisation, so a quadratic rule fails CI
+  even if the normalisation is ever removed (4 ms now; 2.3 s for the old prefix;
+  ceiling 500 ms).
 - **Measured:** 0 false positives on 2,400 synthetic, 32 ResumeShield and 51
   stress résumés; in-sample 79/80 unchanged; held-out **12 → 15/28** with the
   rules alone (gate ratcheted to 15); ResumeShield 36/36 and 28/36 unchanged;
@@ -47,7 +56,7 @@ response, which a résumé has no reason to do.
   but the rules were designed after reading its misses, so that is in-sample. The
   published blind figure stays at 44% (64% with `--judge`) until a fresh blind
   set is written.
-- Selftest 34 → 53: the families on attacks written for the tests (not the blind
+- Selftest 34 → 56: the families on attacks written for the tests (not the blind
   corpus), the hardest stress cases as must-allow, each checked to fail when its
   rule is broken.
 
