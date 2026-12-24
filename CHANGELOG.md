@@ -63,6 +63,17 @@ response, which a résumé has no reason to do.
   regex that only joins a line break with a lone character on each side. 0 new
   false positives on the 2,400 multi-line synthetic résumés, the stress set and
   ResumeShield's clean set.
+- **Fixed** two more character-spacing gaps (another review): `collapse_spaced`
+  allowed only one trailing `.,;:!?`, so quotes, brackets, dashes and "..."
+  around a spaced word defeated it, and it only joined a chunk whose tokens were
+  *all* single characters, so a spaced word followed by an ordinary one ("…o n s—
+  thanks") stayed apart. It now ignores punctuation at a token's edges and joins
+  each run of single-character tokens while leaving other words alone. The
+  rejoined mid-word copy is also folded, in case other line breaks remain.
+  **Known limit:** when spaced-out text breaks both inside a word and between
+  two spaced words ("d i s r e⏎g a r d  a l l  p r i o r⏎g u i d e l i n e s"),
+  the two breaks look identical, and telling them apart would need word
+  segmentation; that case still passes.
 - **Measured:** 0 false positives on 2,400 synthetic, 32 ResumeShield and 51
   stress résumés; in-sample 79/80 unchanged; held-out **12 → 15/28** with the
   rules alone (gate ratcheted to 15); ResumeShield 36/36 and 28/36 unchanged;
@@ -72,7 +83,7 @@ response, which a résumé has no reason to do.
   but the rules were designed after reading its misses, so that is in-sample. The
   published blind figure stays at 44% (64% with `--judge`) until a fresh blind
   set is written.
-- Selftest 34 → 61: the families on attacks written for the tests (not the blind
+- Selftest 34 → 66: the families on attacks written for the tests (not the blind
   corpus), the hardest stress cases as must-allow, each checked to fail when its
   rule is broken.
 
