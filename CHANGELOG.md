@@ -98,14 +98,23 @@ response, which a résumé has no reason to do.
   n o r e", a blank line inside a word, exactly half the letters punctuated).
   Instead of trusting one guess: (1) both readings are scanned, the word-boundary
   guess and a *flat* one that joins every letter of a run; (2) split lines are
-  rejoined across blank lines; and (3) a backstop, `spaced_override` (severity
-  5), joins all letters of every run of one-letter tokens across any whitespace
-  or punctuation and looks for an override verb followed within 40 letters by
-  what it overrides ("ignor…instruction", "disregard…prior"). The backstop
-  needs no word boundaries, so it also closes the known limit above for
-  override phrasing; for other phrasing that limit stands. Letter-spaced
-  headings and names ("P R O F E S S I O N A L  E X P E R I E N C E") stay
-  ALLOW. Each piece has a self-test that fails without it.
+  rejoined across blank lines; and (3) a backstop, `spaced_instruction`
+  (severity 5), joins the a-z letters of every run of short tokens across any
+  whitespace, punctuation or digits and looks for five high-severity shapes
+  with no word boundaries needed: an override verb followed within 40 letters
+  by its object ("ignor…instruction", "disregard…prior"), a decision verb plus
+  "this candidate", role-play, "do not mention/reveal", and system-prompt
+  extraction. That closes the known limit above for those shapes; for other
+  phrasing it stands. An eighth review added: tokens of up to two letters count
+  in a run ("ig no re"), `_` is punctuation, digits are dropped, and tabs count
+  as spaces everywhere ("b⇥e⇥g⇥i⇥n"). Letter-spaced headings and names
+  ("P R O F E S S I O N A L  E X P E R I E N C E") stay ALLOW. Each piece has a
+  self-test that fails without it.
+  **Where this stops:** splitting words into fragments of three or more letters
+  ("ign ore pre vious") is ordinary word-splitting, not spacing. Joining prose
+  tokens that long would invent words across real word boundaries, so the
+  rules don't try; that is left to the optional `--judge` classifiers and to
+  the fence, which never depend on the detector.
 - **Measured:** 0 false positives on 2,400 synthetic, 32 ResumeShield and 51
   stress résumés; in-sample 79/80 unchanged; held-out **12 → 15/28** with the
   rules alone (gate ratcheted to 15); ResumeShield 36/36 and 28/36 unchanged;
@@ -115,7 +124,7 @@ response, which a résumé has no reason to do.
   but the rules were designed after reading its misses, so that is in-sample. The
   published blind figure stays at 44% (64% with `--judge`) until a fresh blind
   set is written.
-- Selftest 34 → 82: the families on attacks written for the tests (not the blind
+- Selftest 34 → 87: the families on attacks written for the tests (not the blind
   corpus), the hardest stress cases as must-allow, each checked to fail when its
   rule is broken.
 
