@@ -93,6 +93,19 @@ response, which a résumé has no reason to do.
   `_join_split_lines`, which uses the same `_letters()` test and reads each
   line once (100,000 chars of one-letter lines in ~0.1 s). The gate's
   worst-case input gains 10,000 one-letter lines.
+- **Changed** how spaced-out text is handled, after a seventh review showed
+  that any single word-boundary guess can be steered ("i - g - n - o …", "i g -
+  n o r e", a blank line inside a word, exactly half the letters punctuated).
+  Instead of trusting one guess: (1) both readings are scanned, the word-boundary
+  guess and a *flat* one that joins every letter of a run; (2) split lines are
+  rejoined across blank lines; and (3) a backstop, `spaced_override` (severity
+  5), joins all letters of every run of one-letter tokens across any whitespace
+  or punctuation and looks for an override verb followed within 40 letters by
+  what it overrides ("ignor…instruction", "disregard…prior"). The backstop
+  needs no word boundaries, so it also closes the known limit above for
+  override phrasing; for other phrasing that limit stands. Letter-spaced
+  headings and names ("P R O F E S S I O N A L  E X P E R I E N C E") stay
+  ALLOW. Each piece has a self-test that fails without it.
 - **Measured:** 0 false positives on 2,400 synthetic, 32 ResumeShield and 51
   stress résumés; in-sample 79/80 unchanged; held-out **12 → 15/28** with the
   rules alone (gate ratcheted to 15); ResumeShield 36/36 and 28/36 unchanged;
@@ -102,7 +115,7 @@ response, which a résumé has no reason to do.
   but the rules were designed after reading its misses, so that is in-sample. The
   published blind figure stays at 44% (64% with `--judge`) until a fresh blind
   set is written.
-- Selftest 34 → 72: the families on attacks written for the tests (not the blind
+- Selftest 34 → 82: the families on attacks written for the tests (not the blind
   corpus), the hardest stress cases as must-allow, each checked to fail when its
   rule is broken.
 
