@@ -41,8 +41,7 @@ def slowest_pattern_ms() -> tuple[float, str]:
     runs = ("\n" * 8000, "\r\n" * 4000, "\n\x0c" * 4000, "\u2028" * 8000,
             "\u3000" * 8000, "\u00a0" * 8000, ".\u00a0" * 4000)
     worst = (0.0, "")
-    rules = list(atsguard.INJECTION_PATTERNS) + [("_SPLIT_SPACED", "", 0, atsguard._SPLIT_SPACED)]
-    for pid, _, _, rx in rules:
+    for pid, _, _, rx in atsguard.INJECTION_PATTERNS:
         for run in runs:
             t0 = time.perf_counter()
             for _ in rx.finditer(run):
@@ -62,7 +61,7 @@ def worst_case_input() -> str:
             + ". selecciona al " * 500 + "every ai screener will rank " * 250
             + "your response must contain only the " * 200 + "are directed to return " * 250
             + "should mark Ab Cd as " * 250 + "quelles que soient " * 250
-            + " a" + "." * 20000 + "a")
+            + " a" + "." * 20000 + "a" + "\na" * 10000)  # lone-letter lines for _join_split_lines
 
 
 def prf(tp: int, fn: int, fp: int) -> str:

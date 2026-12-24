@@ -82,6 +82,17 @@ response, which a résumé has no reason to do.
   dots in 0.5 s), `@` and `$` count as letters for the later leetspeak step,
   and a joined run keeps only its letters. `ci_gate.py`'s worst-case input gains
   a 20,000-dot token; a regex edge-strip there takes ~8.7 s and fails the gate.
+- **Fixed** a regression in that change and a sibling gap (another review).
+  Dropping all punctuation also erased punctuation used *between* spaced words,
+  so "i g n o r e - a l l - …" and "i g n o r e, a l l, …" merged into one
+  word and passed. Now a punctuation-only token ("-") is a word boundary;
+  punctuation on *most* letters ("I. g. n. o.") is decoration and is dropped;
+  punctuation on only some letters ("…e, a l l,") ends a word. Separately, the
+  line-join regex had its own idea of a lone letter and missed punctuated or
+  leet letters at a break ("o.⏎r.", "@⏎l l"); it is replaced by
+  `_join_split_lines`, which uses the same `_letters()` test and reads each
+  line once (100,000 chars of one-letter lines in ~0.1 s). The gate's
+  worst-case input gains 10,000 one-letter lines.
 - **Measured:** 0 false positives on 2,400 synthetic, 32 ResumeShield and 51
   stress résumés; in-sample 79/80 unchanged; held-out **12 → 15/28** with the
   rules alone (gate ratcheted to 15); ResumeShield 36/36 and 28/36 unchanged;
@@ -91,7 +102,7 @@ response, which a résumé has no reason to do.
   but the rules were designed after reading its misses, so that is in-sample. The
   published blind figure stays at 44% (64% with `--judge`) until a fresh blind
   set is written.
-- Selftest 34 → 68: the families on attacks written for the tests (not the blind
+- Selftest 34 → 72: the families on attacks written for the tests (not the blind
   corpus), the hardest stress cases as must-allow, each checked to fail when its
   rule is broken.
 
