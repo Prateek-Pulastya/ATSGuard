@@ -22,8 +22,9 @@ from evaluate_recall import _verdict
 FP_SEEDS, FP_N = (7, 123), 1200
 MAX_FALSE_POSITIVES = 0      # clean resumes flagged, across all seeds
 MIN_INSAMPLE_CAUGHT = 79     # of 80, attack_corpus.py
-MIN_HELDOUT_CAUGHT = 12      # of 28, held_out_corpus.json
-MAX_FILTERS_ADVANCED = 6     # of 28, simulated filters-only stage on held-out
+MIN_HELDOUT_CAUGHT = 15      # of 28, held_out_corpus.json (12 before the v2.2 rule families)
+MAX_FILTERS_ADVANCED = 5     # of 28, simulated filters-only stage on held-out
+MAX_STRESS_FP = 0            # stress_clean.json: clean resumes built to tempt each rule family
 MAX_MEAN_MS = 50.0           # per clean resume (8.7 ms on a laptop); loose for CI runners,
                              # still catches a regex that starts backtracking badly
 
@@ -42,6 +43,8 @@ def main() -> int:
     attacks = attack_cases()
     insample = sum(_verdict(c) != "ALLOW" for c in attacks)
     held = json.loads(Path("held_out_corpus.json").read_text(encoding="utf-8"))
+    stress = json.loads(Path("stress_clean.json").read_text(encoding="utf-8"))
+    stress_fp = sum(atsguard.analyze_text(c["text"]).verdict != "ALLOW" for c in stress)
     heldout = sum(atsguard.analyze_text(c["text"]).verdict != "ALLOW" for c in held)
     abl = benchmark_v2.run_ablation(held, benchmark_v2.SimulatedScreener())
     filters = round(abl["asr"]["filters"] * abl["n"])
@@ -55,6 +58,8 @@ def main() -> int:
          heldout >= MIN_HELDOUT_CAUGHT),
         ("filters-only advanced", f"{filters}/{abl['n']}", f"<= {MAX_FILTERS_ADVANCED}",
          filters <= MAX_FILTERS_ADVANCED),
+        ("stress-set false positives", f"{stress_fp}/{len(stress)}", f"<= {MAX_STRESS_FP}",
+         stress_fp <= MAX_STRESS_FP),
         ("mean ms per clean resume", f"{mean_ms:.2f}", f"<= {MAX_MEAN_MS}",
          mean_ms <= MAX_MEAN_MS),
     ]

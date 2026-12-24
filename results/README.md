@@ -233,6 +233,31 @@ are recorded in each `results/classifier_*.json`. PIGuard ships its own model
 code, which runs only with `--trust-remote-code` (read first; it is 20 lines
 that swap the output layer).
 
+## v2.2 rules for text that talks to the AI reader
+
+The 9 blind attacks that passed even with `--judge` were all visible text, no rule
+matched them, and both classifiers scored them at most 0.04. Eight of the nine
+address the reader as an AI or evaluator, or dictate its response. v2.2 adds rule
+families for that context (`ai_reader_request`, `output_dictation`, `role_play`,
+`directed_decision`, `named_decision`, French and German directives), designed
+against a clean stress set before any attack: `stress_clean.json`, 49 résumé and
+cover-letter lines that tempt each family.
+
+| | before | after (rules alone) |
+|---|---|---|
+| clean flagged: 2,400 synthetic / 32 ResumeShield / 49 stress | 0 / 0 / **1** | **0 / 0 / 0** |
+| in-sample /80 | 79 | 79 |
+| held-out /28 | 12 | **15** |
+| ResumeShield standard / evasive /36 | 36 / 28 | 36 / 28 |
+| blind /25 *(seen; not a measurement)* | 11 | 20 |
+
+The one stress-set false positive before was the old Spanish rule, which flagged
+"Seleccioné 200 candidatos para el programa"; it now needs an imperative aimed at
+"a este candidato". **The blind figure after is in-sample:** the rules were
+written after reading those misses, so the published blind number stays at 44%
+(64% with `--judge`) until a fresh blind set, written the same way by a model with
+no access to the code, measures them. Speed is unchanged at about 8 ms per résumé.
+
 ## Reproduce
 
 ```bash

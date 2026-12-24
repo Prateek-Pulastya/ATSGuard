@@ -80,7 +80,10 @@ attacks, three local models.
 - **Visible text in new wording.** No hiding and no known phrasing means no
   detector signal. That's the case the optional semantic judge exists for; with
   PIGuard and ProtectAI's DeBERTa on it (v2.1, `--judge`) blind-corpus detection
-  goes from 44% to 64%, still short of the 80% goal.
+  goes from 44% to 64%, still short of the 80% goal. The v2.2 rules target the
+  structural tell the remaining misses share (text that addresses the reader as
+  an AI, dictates its response or casts it in a role); how far that generalises
+  waits on a fresh blind set, since they were designed after reading the misses.
 - **Classifiers judge structure as well as words.** Fed markup, a learned
   classifier can react to HTML tags instead of their content. The judge is given
   ATSGuard's extracted text for that reason; other markup effects in résumé

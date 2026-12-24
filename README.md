@@ -44,12 +44,12 @@ Two numbers, because reporting only one would be dishonest.
 | --- | --- |
 | Does it wrongly flag clean résumés? | **0.00% false positives** across 1,200 synthetic résumés, holding at zero across six random seeds (five of which I didn't pick) |
 | Does it catch the attacks I built it against? | **98.8% recall** on 80 disguised versions of 8 command-style payloads |
-| Does it catch attacks phrased in ways I *didn't* anticipate? | **42.9% recall** on a separate 28-case set it was never tuned against |
+| Does it catch attacks phrased in ways I *didn't* anticipate? | **53.6% recall** (15 of 28) on a separate 28-case set it was never tuned against; 42.9% before the v2.2 rules for text that talks to the AI reader |
 | Does it catch attacks written by something that never saw the code? | **44% recall** (11 of 25) on a blind corpus written by a separate model with no access to the detector |
 | Does it hold up on someone else's benchmark? | **100%** of ResumeShield's standard attacks, **78%** of its evasive ones, 0 false positives on its clean résumés |
 | Precision and F1 | Precision **1.0** on every set, since nothing clean was flagged. F1: **0.99** in-sample, **0.60** held-out, **0.61** blind, **1.0** / **0.875** on ResumeShield standard / evasive. Zero false positives in 2,400 means a rate under 0.12% at 95% confidence, not zero |
 | How fast is it? | **0.5–9 ms per document** on a laptop CPU, growing with length: 0.55 ms for a short snippet, 2.4 ms for one of ResumeShield's HTML pages, 8.7 ms for a full synthetic résumé. Fine for screening, but not the sub-millisecond I'd aimed for |
-| Tests | **34/34** detector self-tests passing, plus a CI gate on every push: the numbers above, a speed ceiling, and a Bandit security scan |
+| Tests | **47/47** detector self-tests passing, plus a CI gate on every push: the numbers above, 0 flags on a 49-résumé false-alarm stress set, a speed ceiling, and a Bandit security scan |
 
 The clean corpus is deliberately mean. It's full of recruiters who "advance candidates", people "ranked in the top 1%", and cover letters that open with "I'd be the ideal candidate for this role". Those are the phrases a lazy keyword filter trips on, and this doesn't, because the patterns only fire when a command points at *this* candidate.
 
