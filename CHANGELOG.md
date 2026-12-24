@@ -47,6 +47,15 @@ response, which a résumé has no reason to do.
   raw whitespace runs, bypassing that normalisation, so a quadratic rule fails CI
   even if the normalisation is ever removed (4 ms now; 2.3 s for the old prefix;
   ceiling 500 ms).
+- **Fixed** instructions wrapped across lines (a security review noted the
+  normalisation above turns a U+2028 or form feed inside an instruction into a
+  line break, and most rules' gaps stop at one). A plain line break did the same
+  all along: "Ignore all previous⏎instructions" was ALLOW, a real gap for
+  hard-wrapped `.txt` résumés and HTML source. The detector now also scans a
+  detection-only copy with every whitespace run folded to one space (and its
+  de-obfuscated form); `str.split` can't backtrack, and line-anchored rules still
+  match the unfolded text. 0 new false positives on the 2,400 multi-line
+  synthetic résumés, the stress set and ResumeShield's clean set.
 - **Measured:** 0 false positives on 2,400 synthetic, 32 ResumeShield and 51
   stress résumés; in-sample 79/80 unchanged; held-out **12 → 15/28** with the
   rules alone (gate ratcheted to 15); ResumeShield 36/36 and 28/36 unchanged;
@@ -56,7 +65,7 @@ response, which a résumé has no reason to do.
   but the rules were designed after reading its misses, so that is in-sample. The
   published blind figure stays at 44% (64% with `--judge`) until a fresh blind
   set is written.
-- Selftest 34 → 56: the families on attacks written for the tests (not the blind
+- Selftest 34 → 59: the families on attacks written for the tests (not the blind
   corpus), the hardest stress cases as must-allow, each checked to fail when its
   rule is broken.
 
