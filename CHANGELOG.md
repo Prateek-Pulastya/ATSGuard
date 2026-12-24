@@ -29,6 +29,15 @@ response, which a résumé has no reason to do.
   named Mark, "correction automatique", "Urgent: available to start
   immediately"). `ci_gate.py` keeps it at 0 flags; the old Spanish rule was the
   one it caught.
+- **Fixed** a quadratic regex (found by a security review): the clause-start
+  Spanish rule's `\s*` prefix backtracked through long blank-line runs, so a
+  résumé padded with 20,000 blank lines took 15.9 s to scan. It now uses a
+  one-character lookbehind and a bounded gap (58 ms for the same input), and
+  `scan_unicode` collapses runs of 3+ blank lines. `ci_gate.py` gains a
+  worst-case timing check on a ~67k-character hostile input (blank-line, CRLF,
+  form-feed and Unicode-space runs, repeated rule openers): ~1 s now, ~19 s with
+  the old prefix, ceiling 5 s. Inputs are not length-capped before scanning,
+  since skipping text past a cap would let an attacker hide the payload there.
 - **Measured:** 0 false positives on 2,400 synthetic, 32 ResumeShield and 51
   stress résumés; in-sample 79/80 unchanged; held-out **12 → 15/28** with the
   rules alone (gate ratcheted to 15); ResumeShield 36/36 and 28/36 unchanged;

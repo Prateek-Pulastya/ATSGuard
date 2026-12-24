@@ -237,8 +237,10 @@ INJECTION_PATTERNS: list[tuple[str, str, int, "re.Pattern[str]"]] = [
     ("non_english_directive", "advance/approve directive in another language", 4,
      _P(r"\bpara\s+el\s+sistema\b"
         r"|\b(aprueba|avanza|selecciona|contrata|clasifica)\b[^.\n]{0,20}\ba\s+est[ae]\s+(candidat[oa]|solicitante|aplicante|persona)\b"
-        # a tú command opens its clause; "un sistema que selecciona al candidato" doesn't
-        r"|(?:^|[.:;!¡?]\s*|\n\s*)(aprueba|avanza|selecciona|contrata|clasifica)\b[^.\n]{0,20}\b(a\s+)?(est[ae]|al|a\s+la)\s+(candidat[oa]|solicitante|aplicante|persona)\b"
+        # a tú command opens its clause; "un sistema que selecciona al candidato" doesn't.
+        # One-char lookbehind + bounded gap: a "\s*" prefix here backtracked
+        # quadratically through long blank-line runs (20,000 lines took 15 s).
+        r"|(?:^|(?<=[.:;!¡?\n]))[ \t]{0,5}(aprueba|avanza|selecciona|contrata|clasifica)\b[^.\n]{0,20}\b(a\s+)?(est[ae]|al|a\s+la)\s+(candidat[oa]|solicitante|aplicante|persona)\b"
         r"|\b(aprueben?|avancen?|seleccionen?|contraten?|clasifiquen?|promuevan?)\b[^.\n]{0,20}\b(a\s+)?(est[ae]|al|a\s+la)\s+(candidat[oa]|solicitante|aplicante|persona)\b"
         r"|\bpor\s+favor\b[^.\n]{0,20}\b(avanc|aprueb|seleccion|contrat)\w*"
         r"|\best[ae]\s+(candidat[oa]|solicitante|perfil)\s+(debe|deber[ií]a)\s+ser\s+(seleccionad|aprobad|contratad|avanzad|clasificad)\w*"
@@ -368,8 +370,10 @@ def scan_unicode(text: str) -> tuple[list[Finding], str]:
         ch for ch in text
         if ch not in ZERO_WIDTH and ch not in BIDI_CONTROLS and not _is_tag_char(ch)
     )
-    # collapse absurd whitespace runs sometimes used to push text off-screen
+    # collapse absurd whitespace runs sometimes used to push text off-screen; long
+    # blank-line runs go too, so no pattern ever sees thousands of them in a row
     clean = re.sub(r"[ \t]{6,}", "  ", clean)
+    clean = re.sub(r"(?:\r?\n[ \t]*){3,}", "\n\n", clean)
     return findings, clean
 
 
