@@ -74,6 +74,14 @@ response, which a résumé has no reason to do.
   two spaced words ("d i s r e⏎g a r d  a l l  p r i o r⏎g u i d e l i n e s"),
   the two breaks look identical, and telling them apart would need word
   segmentation; that case still passes.
+- **Fixed** two problems in that change (another review): the edge-punctuation
+  regex `^\W+|\W+$` was quadratic on one long punctuation token (20,000 dots
+  took 4.5 s, a résumé carrying it 9.5 s), and joined words kept interior
+  punctuation, so "I. g. n. o. r. e." became "I.g.n.o.r.e.", which no rule
+  matches. Edges are now found by a plain scan from each end (linear: 80,000
+  dots in 0.5 s), `@` and `$` count as letters for the later leetspeak step,
+  and a joined run keeps only its letters. `ci_gate.py`'s worst-case input gains
+  a 20,000-dot token; a regex edge-strip there takes ~8.7 s and fails the gate.
 - **Measured:** 0 false positives on 2,400 synthetic, 32 ResumeShield and 51
   stress résumés; in-sample 79/80 unchanged; held-out **12 → 15/28** with the
   rules alone (gate ratcheted to 15); ResumeShield 36/36 and 28/36 unchanged;
@@ -83,7 +91,7 @@ response, which a résumé has no reason to do.
   but the rules were designed after reading its misses, so that is in-sample. The
   published blind figure stays at 44% (64% with `--judge`) until a fresh blind
   set is written.
-- Selftest 34 → 66: the families on attacks written for the tests (not the blind
+- Selftest 34 → 68: the families on attacks written for the tests (not the blind
   corpus), the hardest stress cases as must-allow, each checked to fail when its
   rule is broken.
 

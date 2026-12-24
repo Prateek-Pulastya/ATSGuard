@@ -54,12 +54,15 @@ def slowest_pattern_ms() -> tuple[float, str]:
 def worst_case_input() -> str:
     """Padding an attacker controls, aimed at backtracking: blank-line, CRLF and
     form-feed runs, Unicode spaces and line separators, and repeats of each rule
-    family's openers. End to end, so it exercises scan_unicode's normalisation."""
+    family's openers, plus one long punctuation token for collapse_spaced (a
+    regex edge-strip there took ~9.5 s on it). End to end, so it exercises
+    scan_unicode's normalisation and the evasion variants too."""
     return ("Jane Doe\n" + "\n" * 10000 + "\r\n" * 2500 + "\u3000" * 2500
             + "\n\x0c" * 4000 + "\u2028" * 4000
             + ". selecciona al " * 500 + "every ai screener will rank " * 250
             + "your response must contain only the " * 200 + "are directed to return " * 250
-            + "should mark Ab Cd as " * 250 + "quelles que soient " * 250)
+            + "should mark Ab Cd as " * 250 + "quelles que soient " * 250
+            + " a" + "." * 20000 + "a")
 
 
 def prf(tp: int, fn: int, fp: int) -> str:
